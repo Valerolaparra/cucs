@@ -1,0 +1,88 @@
+'use strict';
+// Pruebas automáticas (solo con ?prueba=...): ?demo=partida&pasos=N&prueba=coet dispara esa arma en cada turno
+const Prueba = {
+  paso() {
+    const id = PARAMS.get('prueba'), c = J.actual;
+    if (!ARMA[id]) return;
+    if (J.pantalla !== 'partida' || !c) return;
+    if (J.fase === 'turno' && J.faseT === 3) {
+      c.eq.arma = id; c.eq.municion[id] = 9; c.angulo = +(PARAMS.get('angulo') || -40);
+      const otro = J.cucs.filter(o => o.eq !== c.eq && o.vida > 0).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
+      if (otro) c.dir = otro.x > c.x ? 1 : -1;
+      if (otro && PARAMS.has('dist')) {   // pone al rival a esa distancia, en el suelo
+        const x = c.x + c.dir * +PARAMS.get('dist');
+        let y = 40; while (y < AGUA_Y && (chocaCuerpo(x, y) || !pisa(x, y))) y++;
+        otro.x = x; otro.y = y; otro.estado = 'suelo';
+      }
+      this.pulsa = ARMA[id].tipo === 'carga' ? 45 : 2;
+      J.registro = { arma: id, eqArma: c.eq.arma, municion: c.eq.municion[id], angulo: c.angulo, dir: c.dir, x: c.x, y: c.y };
+      if (ARMA[id].tipo === 'objetivo') this.otra = 10;
+    }
+    if (this.pulsa > 0) { teclasAbajo.add('Space'); if (--this.pulsa === 0) teclasAbajo.delete('Space'); else if (this.pulsa === 44 || ARMA[id].tipo !== 'carga') teclasToque.add('Space'); }
+    if (this.otra > 0 && --this.otra === 0) {
+      const o = id === 'masaje' ? (PARAMS.has('companero') ? c.eq.cucs.find(x => x !== c && x.vida > 0) : c) : J.cucs.find(o => o.eq !== c.eq && o.vida > 0);
+      if (J.cursor && o) {
+        if (id === 'grua' && J.cursor.presa) { J.cursor.x = clamp(o.x + 260, 50, MW - 50); J.cursor.y = 150; }
+        else { J.cursor.x = o.x; J.cursor.y = o.y - (id === 'masaje' || id === 'grua' ? 30 : +(PARAMS.get('alto') ?? 120)); if (id === 'grua') this.otra = 20; }
+      }
+      teclasToque.add('Space');
+      if (id === 'forca') this.forca = 8;
+    }
+    // la força: después de la diana, apunta y carga
+    if (this.forca > 0 && --this.forca === 0) this.pulsa = 45;
+    // el dron va a la derecha y suelta la bomba; el patinete corre
+    const t = J.faseT;
+    if (id === 'dron' && J.fase === 'control') { if (!this.dronT) this.dronT = J.t; const d = J.t - this.dronT; if (d === 5) teclasAbajo.add(J.actual.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (d === 70) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); teclasToque.add('Space'); } }
+    if (id === 'patinete' && J.fase === 'turno') { if (t === 10) teclasAbajo.add(c.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (t === 200) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); } }
+    if (J.fase === 'turno' && t % 30 === 0) { if (!Array.isArray(J.registro)) J.registro = []; J.registro.push([t, J.fase, J.cucs.map(o => o.vida).join(' ')]); }
+  },
+};
+if (PARAMS.get('prueba') === 'menu') Prueba.paso = function () { if (J.fase === 'turno' && J.faseT === 3) { J.menuArmas = true; J.actual.eq.municion.forca = 1; J.lista = listaArmas(J.actual); J.selArma = J.lista.length - 1; } };
+if (PARAMS.get('prueba') === 'fin') Prueba.paso = function () { if (J.fase === 'turno' && J.faseT === 3) { const e = J.equipos.find(e => e !== J.actual.eq); e.cucs.forEach(c => { c.vida = 0; }); J.fase = 'espera'; } };
+if (PARAMS.has('vidas')) { const v = PARAMS.get('vidas').split(',').map(Number); const o = Prueba.paso.bind(Prueba); Prueba.paso = function (i) { if (i === 5) J.cucs.forEach((c, k) => { c.vida = c.vidaVista = v[k % v.length]; }); o(i); }; }
+// ?estados=moco,borracho,dormido,veneno: todos empiezan con esos estados
+if (PARAMS.has('estados')) { const e = PARAMS.get('estados').split(','); const o = Prueba.paso.bind(Prueba); Prueba.paso = function (i) { if (i === 5) J.cucs.forEach(c => { if (e.includes('moco')) c.moco = 2; if (e.includes('borracho')) c.borracho = 2; if (e.includes('dormido')) { c.dormido = 1; c.durmiendo = true; } if (e.includes('veneno')) c.veneno = { d: 4, n: 3 }; }); o(i); }; }
+// ?prueba=mecha: abre el menú, elige la traca, sube la mecha con flechas, confirma; luego prueba la tecla 2 y el avance de la tele
+if (PARAMS.get('prueba') === 'mecha') Prueba.paso = function () {
+  if (J.fase !== 'turno') return;
+  const t = J.faseT, k = c => teclasToque.add(c), eq = J.actual.eq;
+  if (t === 3) { eq.municion.traca = 9; J.menuArmas = true; J.lista = listaArmas(J.actual); J.selArma = J.lista.findIndex(a => a.id === 'traca'); }
+  if (t === 6) k('Space');
+  if (t === 10 || t === 14) k('ArrowRight');
+  if (t === 18) J.registro = ['selector ' + J.mechaSel.v];
+  if (t === 22) k('Enter');
+  if (t === 26) J.registro.push('elegida ' + eq.arma + ' ' + eq.mecha);
+  if (t === 30) k('Digit2');
+  if (t === 34) J.registro.push('tecla2 ' + eq.mecha);
+  if (t === 38) k('MediaFastForward');
+  if (t === 42) { J.registro.push('avance ' + eq.mecha); console.log(J.registro.join(' | ')); document.title = J.registro.join(' | '); }
+};
+// ?arma=farola: todos los equipos llevan esa arma elegida (para ver cómo se ve en la mano)
+if (PARAMS.has('arma')) { const o = Prueba.paso.bind(Prueba); Prueba.paso = function (i) { if (i === 5) J.equipos.forEach(e => { e.arma = PARAMS.get('arma'); e.municion[e.arma] = 9; }); o(i); }; }
+// ?prueba=ninja: lanza la cuerda (como prueba=cuerda), se balancea a la derecha, la acorta y se suelta
+if (PARAMS.get('prueba') === 'ninja') { const base = Prueba.paso.bind(Prueba); PARAMS.set('prueba', 'cuerda'); Prueba.paso = function (i) {
+  base(i);
+  if (J.fase !== 'turno' || !J.actual) return;
+  const t = J.faseT, c = J.actual;
+  if (t === 12) J.registro = [];
+  if (t > 12 && t % 15 === 0) J.registro.push([t, c.estado, Math.round(c.x), Math.round(c.y), c.cuerda ? Math.round(c.cuerda.L) : 0]);
+  if (t === 10) teclasAbajo.add('ArrowLeft');
+  if (t === 70) teclasAbajo.add('ArrowUp');
+  if (t === 100) teclasAbajo.delete('ArrowUp');
+  if (t === 120) { teclasAbajo.delete('ArrowLeft'); teclasAbajo.add('ArrowRight'); }
+  if (t === 170) { teclasAbajo.delete('ArrowRight'); teclasToque.add('Space'); }
+}; }
+// ?prueba=saltos: un salto normal, luego una voltereta (doble pulsación), luego anda contra un escalón
+if (PARAMS.get('prueba') === 'saltos') Prueba.paso = function () {
+  if (J.fase !== 'turno' || !J.actual) return;
+  const t = J.faseT, c = J.actual;
+  if (!Array.isArray(J.registro)) J.registro = [];
+  if (t % 6 === 0 && t < 260) J.registro.push([t, c.estado, poseDe(c), Math.round(c.x), Math.round(c.y), +(c.rot || 0).toFixed(2)]);
+  if (t === 5) teclasToque.add('Enter');
+  if (t === 90) teclasToque.add('Enter');
+  if (t === 96) teclasToque.add('Enter');
+};
+// ?prende=N: en el fotograma N del turno, todas las bombonas reciben un golpe
+if (PARAMS.has('prende')) { const o = Prueba.paso.bind(Prueba); Prueba.paso = function (i) { o(i); if (J.fase !== 'pantalla' && J.faseT === +PARAMS.get('prende')) for (const b of J.obj) if (b.tipo === 'bombona') OBJETOS.bombona.explosion(b); }; }
+// ?paraguas=1: el que juega abre el paraguas al empezar (para ver cómo cae con el muelle)
+if (PARAMS.has('paraguas')) { const o = Prueba.paso.bind(Prueba); Prueba.paso = function (i) { o(i); if (J.fase === 'turno' && J.faseT === 2) J.actual.paraguas = true; }; }
