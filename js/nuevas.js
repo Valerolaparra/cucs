@@ -11,10 +11,10 @@ const NUEVAS = [
   { id: 'mascleta', nombre: 'MASCLETÀ', tipo: 'deja', municion: 1, desc: 'UNA RISTRA EN EL SUELO. CADA VEZ MÁS FUERTE Y TERREMOTO FINAL.' },
   { id: 'nitdelfoc', nombre: 'NIT DEL FOC', tipo: 'objetivo', municion: 1, desc: '30 COHETES, CARCASAS GORDAS Y TRACA FINAL. MEDIA PANTALLA ARRASADA.' },
   { id: 'castillo', nombre: 'CASTILLO DE FUEGOS', tipo: 'deja', municion: 1, desc: 'LO PONES A TUS PIES Y CORRE. TIRA PALMERAS DE FUEGO ALREDEDOR.' },
-  { id: 'crema', nombre: 'CREMÀ', tipo: 'deja', municion: 1, desc: 'UNA FALLA QUE ARDE: QUEMA EL SUELO Y EMPUJA A TODOS.' },
+  { id: 'crema', nombre: 'CREMÀ', tipo: 'deja', municion: 1, desc: 'UNA FALLA GRANDE QUE ARDE: QUEMA MUCHO SUELO ALREDEDOR Y EMPUJA A TODOS.' },
   { id: 'apisonadora', nombre: 'APISONADORA', tipo: 'deja', municion: 1, desc: 'AVANZA ALLANANDO TODO LO QUE PISA. Y A QUIEN PILLE.' },
   { id: 'bombona', nombre: 'BOMBONA DE BUTANO', tipo: 'deja', municion: 1, desc: 'SE QUEDA AHÍ. AL PRIMER GOLPE, EXPLOTA MUCHÍSIMO.' },
-  { id: 'petardobomba', nombre: 'PETARDO BOMBA', tipo: 'deja', municion: 1, desc: 'UN SUPER MASCLET ROJO. TARDA 10 SEGUNDOS Y HACE UN AGUJERO ENORME.' },
+  { id: 'petardobomba', nombre: 'MASCLET DE 20 DUROS', tipo: 'deja', municion: 1, desc: 'UN SUPER MASCLET ROJO. TARDA 10 SEGUNDOS Y HACE UN AGUJERO ENORME.' },
   { id: 'taladro', nombre: 'TALADRO', tipo: 'apunta', municion: 2, desc: 'CAVA UN TÚNEL HACIA DONDE APUNTAS.' },
   { id: 'escalera', nombre: 'ESCALERA', tipo: 'usa', municion: 2, desc: 'PONE UNOS ESCALONES DELANTE. NO GASTA EL TURNO.' },
   { id: 'paraguas', nombre: 'PARAGUAS', tipo: 'usa', municion: 2, desc: 'CAES FLOTANDO Y NO TE HACES DAÑO. TAMBIÉN EN EL AIRE.' },
@@ -32,7 +32,7 @@ for (const a of NUEVAS) { ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG[a.id] = { t: 2
 ICONO_DE.caloret = 'rita';
 SPEC_IMG.rita = { t: 26 };
 SPEC_IMG.taladro = { t: 30 };
-SPEC_IMG.petardobomba = { t: 50, rot: -0.71 };   // un masclet rojo y más gordo
+SPEC_IMG.petardobomba = { t: 78, rot: -0.71 };   // un masclet rojo y más gordo
 LANZADOS.add('forca'); LANZADOS.add('carcasa'); LANZADOS.add('bombita');
 
 // el primer punto de suelo cerca de (x, y): sube si está dentro de la tierra y baja si está en el aire
@@ -94,7 +94,7 @@ Object.assign(ESP, {
     return 'retirada';
   },
   crema(c) {
-    J.obj.push({ tipo: 'falla', x: c.x + c.dir * 22, y: c.y - 14, vx: c.dir * 0.4, vy: -1, r: 10, fisica: true, t: 0, mecha: 240, activo: true, camara: true });
+    J.obj.push({ tipo: 'falla', x: c.x + c.dir * 34, y: c.y - 20, vx: c.dir * 0.4, vy: -1, r: 16, fisica: true, t: 0, mecha: 240, activo: true, camara: true });
     c.accion = { pose: 'punyo0', t: 14 };
     rotulo('¡QUE ARDA!', c.x, c.y - ALTO_CUC - 24, { tam: 1.5, grad: DEGRADADO.fuego, vida: 60 });
     return 'retirada';
@@ -111,7 +111,7 @@ Object.assign(ESP, {
     return 'retirada';
   },
   petardobomba(c) {
-    J.obj.push({ tipo: 'petardobomba', x: c.x + c.dir * 16, y: c.y - 12, vx: c.dir * 0.5, vy: -1.4, r: 9, fisica: true, t: 0, mecha: 600, activo: true });
+    J.obj.push({ tipo: 'petardobomba', x: c.x + c.dir * 24, y: c.y - 12, vx: c.dir * 0.5, vy: -1.4, r: 11, fisica: true, t: 0, mecha: 600, activo: true });
     c.accion = { pose: 'punyo0', t: 14 }; tono(200, 120, 0.1, 'square', 0.05);
     return 'retirada';
   },
@@ -316,19 +316,21 @@ Object.assign(OBJETOS, {
       if (o.t < o.mecha) { fisicaObjeto(o, 0.2); if (o.t % 40 === 0) chasquido(0.05, 0.05, 4000, null, null, 'highpass'); return; }
       const t = o.t - o.mecha, p = Math.min(1, t / 120);
       if (t === 0) { rotulo('¡CREMÀ!', o.x, o.y - 70, { tam: 2.5, grad: DEGRADADO.fuego, vida: 80 }); tono(120, 60, 1.2, 'sawtooth', 0.08); }
-      for (let i = 0; i < 3; i++) particula({ tipo: 'fuego', x: o.x + rnd(-16, 16), y: o.y - rnd(0, 50) * (1 - p * 0.6), vx: rnd(-0.4, 0.4), vy: rnd(-2, -0.6), r: rnd(4, 8), vida: rnd(18, 30) });
-      if (t % 4 === 0) particula({ tipo: 'humo', x: o.x + rnd(-10, 10), y: o.y - 50, vx: rnd(-0.5, 0.5), vy: rnd(-1.4, -0.6), r: rnd(5, 9), vida: 90, viento: true, col: '#3a3438' });
-      if (t % 6 === 0) { const a = rnd(Math.PI, 2 * Math.PI), d = rnd(10, 30 + p * 50); Terreno.agujero(o.x + Math.cos(a) * d, o.y + 8 + Math.sin(a) * d * 0.5 + rnd(0, 20), rnd(8, 14)); }
+      for (let i = 0; i < 5; i++) particula({ tipo: 'fuego', x: o.x + rnd(-30, 30), y: o.y - rnd(0, 95) * (1 - p * 0.6), vx: rnd(-0.6, 0.6), vy: rnd(-2.6, -0.8), r: rnd(6, 12), vida: rnd(22, 36) });
+      // el fuego se extiende por el suelo a los lados
+      if (t % 3 === 0) { const d = rnd(-1, 1) * (40 + p * 130); particula({ tipo: 'fuego', x: o.x + d, y: o.y + 4, vx: rnd(-0.3, 0.3), vy: rnd(-1.6, -0.5), r: rnd(4, 8), vida: rnd(16, 26) }); }
+      if (t % 3 === 0) particula({ tipo: 'humo', x: o.x + rnd(-20, 20), y: o.y - 95, vx: rnd(-0.5, 0.5), vy: rnd(-1.4, -0.6), r: rnd(5, 9), vida: 90, viento: true, col: '#3a3438' });
+      if (t % 4 === 0) { const a = rnd(Math.PI, 2 * Math.PI), d = rnd(20, 60 + p * 120); Terreno.agujero(o.x + Math.cos(a) * d, o.y + 10 + Math.sin(a) * d * 0.4 + rnd(0, 30), rnd(10, 18)); }
       if (t % 10 === 0) chasquido(0.12, 0.12, 900);
-      if (t % 20 === 0) for (const c of J.cucs) if (vivo(c) && !c.invisible && Math.hypot(c.x - o.x, c.y - 20 - o.y) < 85) { daña(c, 4); c.vx += Math.sign(c.x - o.x) * 0.6; rotulo('¡QUEMA!', c.x, c.y - ALTO_CUC - 24, { col: '#ffb000', vida: 30 }); }
-      if (t >= 150) { explota(o.x, o.y - 20, 62, 30, { empuje: 1.8, texto: '¡FUEGO!' }); o.muerto = true; }
+      if (t % 20 === 0) for (const c of J.cucs) if (vivo(c) && !c.invisible && Math.hypot(c.x - o.x, (c.y - 20 - o.y) * 1.5) < 90 + p * 100) { daña(c, 4); c.vx += Math.sign(c.x - o.x) * 0.8; rotulo('¡QUEMA!', c.x, c.y - ALTO_CUC - 24, { col: '#ffb000', vida: 30 }); }
+      if (t >= 150) { explota(o.x, o.y - 30, 105, 40, { empuje: 2, texto: '¡FUEGO!' }); o.muerto = true; }
     },
     dibuja(o) {
       const t = o.t - o.mecha, p = t < 0 ? 0 : Math.min(1, t / 150);
       g.globalAlpha = 1 - p * 0.8;
-      if (!enMundoImg('crema', o.x, o.y - 30 + o.r, 62)) enMundo(o.x, o.y + o.r, () => { RR(-10, -46, 20, 46, '#f0d0a0'); RR(-8, -58, 16, 14, '#eeb088'); });
+      if (!enMundoImg('crema', o.x, o.y - 73 + o.r, 150)) enMundo(o.x, o.y + o.r, () => { RR(-18, -84, 36, 84, '#f0d0a0'); RR(-14, -106, 28, 24, '#eeb088'); });
       g.globalAlpha = 1;
-      if (t < 0) { const s = Math.ceil(-t / 60), [x, y] = aPantalla(o.x, o.y - 62); txt(String(s), x, y, { tam: 1.5, col: s <= 1 ? '#ff5050' : '#ffffff', alinea: 'centro' }); }
+      if (t < 0) { const s = Math.ceil(-t / 60), [x, y] = aPantalla(o.x, o.y - 158); txt(String(s), x, y, { tam: 1.5, col: s <= 1 ? '#ff5050' : '#ffffff', alinea: 'centro' }); }
     },
   },
   apisonadora: {
@@ -382,13 +384,13 @@ Object.assign(OBJETOS, {
     paso(o) {
       o.t++; fisicaObjeto(o, 0.25);
       if (o.y > AGUA_Y) { chapuzon(o.x, 14); o.muerto = true; return; }
-      if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x - 24, y: o.y + o.r - 8, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1.4, vida: rnd(8, 16), g: 0.05 });
+      if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x - 38, y: o.y + o.r - 10, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1.4, vida: rnd(8, 16), g: 0.05 });
       if (o.t % (o.mecha - o.t < 120 ? 10 : 30) === 0) chasquido(0.08, 0.08, 5000, null, null, 'highpass');
-      if (o.t >= o.mecha) { explota(o.x, o.y - 6, 112, 90, { texto: '¡PETARDAZO!' }); J.temblor = Math.max(J.temblor, 28); o.muerto = true; }
+      if (o.t >= o.mecha) { explota(o.x, o.y - 6, 125, 90, { texto: '¡20 DUROS!' }); J.temblor = Math.max(J.temblor, 28); o.muerto = true; }
     },
     dibuja(o) {
       dibujaArma('petardobomba', o.x, o.y + o.r - 6, 0, 1);
-      const s = Math.ceil((o.mecha - o.t) / 60), [x, y] = aPantalla(o.x, o.y - 50);
+      const s = Math.ceil((o.mecha - o.t) / 60), [x, y] = aPantalla(o.x, o.y - 60);
       txt(String(s), x, y, { tam: 1.5, col: s <= 3 ? '#ff5050' : '#ffffff', alinea: 'centro' });
     },
   },
