@@ -160,6 +160,8 @@ function dibujaCuc(c) {
   if (c.estado === 'volando' || c.voltereta) { const m = ALTO_CUC / 2 * Z(); g.translate(0, -m); g.rotate(c.rot); g.translate(0, m); }
   if (c.oculto) g.globalAlpha = clamp(1 - c.oculto, 0, 1);
   if (c.invisible) g.globalAlpha = 0.16 + 0.06 * Math.sin(J.t / 8);
+  // chafado por la moto: aplastado contra el suelo y luego se recupera
+  if (c.chafado > J.t) { const k = Math.min(1, (c.chafado - J.t) / 20); g.scale(1 + 0.4 * k, 1 - 0.7 * k); }
   g.scale(c.dir * z, z);
   if (c.estado === 'vuela') { g.save(); g.translate(-60, -150); g.scale(1 / S, 1 / S); dibujoArma('extintor'); g.restore(); }
   celda(img, d, pose);
@@ -705,6 +707,7 @@ function espuma(c, dx, dy) {
   particula({ tipo: 'humo', x: c.x - c.dir * 10 + dx * 6, y: c.y - 30 + dy * 10, vx: dx * 2 + rnd(-0.5, 0.5), vy: dy * 3 + rnd(-0.3, 0.3), r: 3, vida: 30, col: '#f4f8ff' });
   if (J.t % 5 === 0) chasquido(0.08, 0.08, 3000, null, null, 'bandpass');
 }
+function titulo(texto, col, tam = 5, vida = 110) { J.titulo = { texto, col, tam, vida, t: 0 }; }
 function aviso(texto) { J.aviso = { texto, t: 90 }; SONIDO.menu(); }
 
 function cursorObjetivo(c, arma) {
@@ -960,7 +963,7 @@ function dibujaCursor(c) {
     g.globalAlpha = 1;
   } else if (a.id === 'grua' && k.presa) {
     const [px, py] = aPantalla(k.presa.x, k.presa.y - ALTO_CUC / 2);
-    g.strokeStyle = '#ffd23f'; g.lineWidth = 2 * z; g.setLineDash([5, 5]); g.beginPath(); g.arc(px, py, 40 * z, 0, 7); g.moveTo(px, py); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = sueltaSegura(k.x, k.y) ? '#ffd23f' : '#ff5050'; g.lineWidth = 2 * z; g.setLineDash([5, 5]); g.beginPath(); g.arc(px, py, 40 * z, 0, 7); g.moveTo(px, py); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
   } else if (a.id === 'ladrillos') {
     const img = imagenLadrillos();
     g.save(); g.globalAlpha = 0.7; g.imageSmoothingEnabled = false; g.drawImage(img, x - img.width / 2 * z, y - img.height / 2 * z, img.width * z, img.height * z); g.restore();
@@ -1048,6 +1051,15 @@ function dibujaMarcador() {
       }); }
     if (J.actual && J.actual.eq === e) { g.fillStyle = '#ffffff'; g.fillRect(x - U, y - U, U, bh + 2 * U); g.fillRect(x + bw, y - U, U, bh + 2 * U); }
     y += bh + 3 * U;
+  }
+  // título enorme en el centro de la pantalla (Força Universal...)
+  if (J.titulo && J.titulo.t < J.titulo.vida) {
+    const T = J.titulo; T.t++;
+    const entra = Math.min(1, T.t / 12), sale = Math.min(1, (T.vida - T.t) / 15);
+    g.globalAlpha = sale;
+    const base = Math.min(T.tam, PW * 0.78 / (anchoTexto(T.texto) * U));   // que quepa en la pantalla
+    txt(T.texto, PW / 2, PH * 0.28, { tam: base * (1.5 - 0.5 * entra) * (1 + Math.sin(T.t / 4) * 0.03), col: T.col, alinea: 'centro', sombra: true });
+    g.globalAlpha = 1;
   }
   if (J.aviso && J.aviso.t > 0) { J.aviso.t--; txt(J.aviso.texto, PW / 2, PH * (J.fase === 'inicio' ? 0.45 : 0.32), { tam: 2, col: '#ffffff', alinea: 'centro', sombra: true }); }
 }

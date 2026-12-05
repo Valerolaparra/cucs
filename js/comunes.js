@@ -12,7 +12,7 @@ const COMUNES = [
   { id: 'cazalla', nombre: 'CAÇALLA', tipo: 'carga', municion: 2, desc: 'UN CHUPITO. EMBORRACHA 2 TURNOS.' },
   { id: 'jagger', nombre: 'JAGGER', tipo: 'carga', municion: 1, desc: 'UN CHUPITO QUE DUERME. PIERDE EL TURNO.' },
   { id: 'humareda', nombre: 'HUMAREDA', tipo: 'usa', municion: 1, desc: '5 SEGUNDOS DE HUMO. DEJA FUMADO UN TURNO.' },
-  { id: 'toxico', nombre: 'TÓXICO', tipo: 'carga', municion: 2, desc: 'UN CHUPITO DE ÁCIDO: SE COME EL SUELO.' },
+  { id: 'toxico', nombre: 'TÓXICO', tipo: 'carga', municion: 2, desc: 'UN CHUPITO DE ÁCIDO: SE COME UN BUEN TROZO DE SUELO.' },
   { id: 'sushi', nombre: 'SUSHI PASADO', tipo: 'carga', municion: 1, desc: '3 PIEZAS PODRIDAS. EL QUE SE ACERCA, LO HUELE.' },
   { id: 'cuerda', nombre: 'CUERDA NINJA', tipo: 'apunta', municion: 5, desc: 'SE ENGANCHA. LADOS BALANCEA, ARRIBA Y ABAJO SUBE Y BAJA.' },
 ];
@@ -146,20 +146,21 @@ Object.assign(OBJETOS, {
   acido: {   // el tóxico: se va comiendo el suelo hacia abajo durante un rato
     paso(o) {
       o.t++;
-      if (o.t % 5 === 0 && o.t < 110) {
-        const p = o.t / 110;
-        Terreno.agujero(o.x + rnd(-10, 10) * (1 + p), o.y + p * 70, 13 + p * 8, false);
+      if (o.t % 4 === 0 && o.t < 160) {
+        // se come el suelo hacia abajo y hacia los lados, cada vez más ancho
+        const p = o.t / 160;
+        for (const lado of [-1, 0, 1]) Terreno.agujero(o.x + lado * (14 + p * 26) + rnd(-8, 8), o.y + p * 130 - Math.abs(lado) * 10, 18 + p * 14, false);
         // el borde queda verde amarillento, como quemado por el ácido
         const gt = Terreno.g; gt.save(); gt.globalCompositeOperation = 'source-atop'; gt.fillStyle = 'rgba(190,230,40,.35)';
-        gt.beginPath(); gt.arc(o.x, o.y + p * 70, 26 + p * 8, 0, 7); gt.fill(); gt.restore();
+        gt.beginPath(); gt.arc(o.x, o.y + p * 130, 46 + p * 20, 0, 7); gt.fill(); gt.restore();
       }
       if (o.t % 2 === 0) particula({ tipo: 'humo', x: o.x + rnd(-14, 14), y: o.y + rnd(-6, 40) * Math.min(1, o.t / 60), vx: rnd(-0.3, 0.3), vy: rnd(-1.2, -0.4), r: rnd(2, 4), vida: 40, col: pick(['#e8ff40', '#b8e030', '#f4ff90']) });
       if (o.t % 7 === 0) chasquido(0.08, 0.06, 3000, null, null, 'highpass');
       // quema al que esté dentro
-      if (o.t % 20 === 0) for (const c of J.cucs) if (vivo(c) && !c.invisible && Math.abs(c.x - o.x) < 26 && c.y > o.y - 20 && c.y < o.y + 90) {
+      if (o.t % 20 === 0) for (const c of J.cucs) if (vivo(c) && !c.invisible && Math.abs(c.x - o.x) < 50 && c.y > o.y - 20 && c.y < o.y + 150) {
         daña(c, 4); rotulo('¡QUEMA!', c.x, c.y - ALTO_CUC - 24, { col: '#e8ff40', vida: 30 });
       }
-      if (o.t > 130) { o.muerto = true; }
+      if (o.t > 180) { o.muerto = true; }
     },
     dibuja(o) {},
   },

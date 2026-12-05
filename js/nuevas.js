@@ -25,7 +25,7 @@ const NUEVAS = [
   { id: 'muelle', nombre: 'MUELLE', tipo: 'usa', municion: 2, desc: 'TE LANZA MUY ALTO. CAES SIN HACERTE DAÑO.' },
 ];
 NUEVAS.push(
-  { id: 'caloret', nombre: 'EL CALORET', tipo: 'objetivo', municion: 0, super: true, desc: 'RITA GIGANTE, BORRACHA, TIRANDO DE 20 A 30 TROS DE BAC.' },
+  { id: 'caloret', nombre: 'EL CALORET', tipo: 'objetivo', municion: 0, super: true, desc: 'RITA BORRACHA ANDA POR AHÍ ESTAMPANDO DE 20 A 30 TROS DE BAC.' },
   { id: 'dana', nombre: 'LA DANA', tipo: 'accion', municion: 0, super: true, desc: 'UN TSUNAMI CRUZA EL MAPA Y EL AGUA SUBE PARA SIEMPRE.' },
 );
 for (const a of NUEVAS) { ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG[a.id] = { t: 26 }; }
@@ -59,14 +59,15 @@ Object.assign(ESP, {
   // ---- superdestructivas
   caloret(c, k) {
     const dir = c.dir, n = 20 + Math.floor(Math.random() * 11);
-    J.obj.push({ tipo: 'rita', fondo: true, dir, x: clamp(k.x - dir * 650, -100, MW + 100), fin: clamp(k.x + dir * 650, -100, MW + 100), n, tirados: 0, t: 0, activo: true, camara: true });
+    // cae del cielo donde has elegido y se pone a andar por el escenario
+    J.obj.push({ tipo: 'rita', dir, x: k.x, y: Math.min(k.y, J.cam.y) - 300, vy: 0, ang: 0, n, tirados: 0, t: 0, lanza: 0, activo: true, camara: true });
     rotulo('¡QUÉ CALORET!', c.x, c.y - ALTO_CUC - 30, { tam: 2, grad: DEGRADADO.fuego, vida: 90 });
     tono(110, 70, 1, 'sawtooth', 0.08);
     return 'retirada';
   },
   dana(c) {
     const d = c.dir;
-    J.obj.push({ tipo: 'dana', d, x: d > 0 ? -250 : MW + 250, y: AGUA_Y - 200, t: 0, base: AGUA_Y, activo: true, camara: true });
+    J.obj.push({ tipo: 'dana', d, x: d > 0 ? -250 : MW + 250, x0: d > 0 ? -250 : MW + 250, y: AGUA_Y - 200, t: 0, v: 3, hc: 440, base: AGUA_Y, activo: true, camara: true });
     rotulo('¡QUE VIENE LA DANA!', c.x, c.y - ALTO_CUC - 30, { tam: 2, col: '#8fd8f0', vida: 90 });
     tono(60, 40, 2, 'sawtooth', 0.12);
     return 'retirada';
@@ -462,80 +463,170 @@ Object.assign(OBJETOS, {
   },
 });
 
+const RITA_FRASES = ['¡EL CALORET!!', '¡EL CALORET DEL HIVERN!!', '¡EL CALORET FALLER!', '¡QUÉ HOSTIA!... ¡QUÉ HOSTIA!'];
 Object.assign(OBJETOS, {
-  rita: {   // gigante detrás del escenario, tambaleándose y tirando tros de bac
-    ALTO: 820,
-    pos(o) { return { x: o.x + Math.sin(o.t / 23) * 30, y: AGUA_Y + 90 - Math.abs(Math.sin(o.t / 11)) * 14, ang: Math.sin(o.t / 37) * 0.13 + Math.sin(o.t / 9) * 0.04 }; },
-    mano(o, cual) {   // las manos en alto del dibujo (en fracción del dibujo), giradas con el tambaleo
-      const p = this.pos(o), H = this.ALTO, W = H * 326 / 480, fx = (cual ? 0.86 : 0.13) - 0.5, fy = -0.93;
-      const lx = fx * W, ly = fy * H, ca = Math.cos(p.ang), sa = Math.sin(p.ang);
-      return [p.x + lx * ca - ly * sa, p.y + lx * sa + ly * ca];
+  rita: {   // Rita borracha andando por el escenario, bajando los brazos de golpe para estampar tros de bac contra el suelo
+    ALTO: 205,                                            // en el mundo (el dibujo mide 480)
+    PIVOTE: { i: [82, 170], d: [245, 170] },              // hombros en píxeles del dibujo (ver rita_cucs.py)
+    MANO: { i: [-47, -155], d: [55, -155] },              // de hombro a mano, con el brazo en alto
+    BAJA: 2.5,                                            // lo que gira el brazo al estampar
+    giroBrazo(o, lado) {
+      const sw = o.lanza > 0 ? (o.lanza > 16 ? (24 - o.lanza) / 8 : o.lanza / 16) * this.BAJA : 0.12 * Math.sin(o.t / 7 + (lado === 'i' ? 0 : 2));
+      return (o.lanza > 0 && o.brazo !== lado ? 0.25 : 1) * sw * (lado === 'i' ? -1 : 1);
+    },
+    aMundo(o, px, py) {   // de píxeles del dibujo a coordenadas del mundo, con el tambaleo
+      const s = this.ALTO / 480, lx = (px - 163) * s * (o.dir < 0 ? -1 : 1), ly = (py - 480) * s, ca = Math.cos(o.ang), sa = Math.sin(o.ang);
+      return [o.x + lx * ca - ly * sa, o.y + lx * sa + ly * ca];
+    },
+    mano(o, lado) {
+      const [pvx, pvy] = this.PIVOTE[lado], [mx, my] = this.MANO[lado], a = this.giroBrazo(o, lado), ca = Math.cos(a), sa = Math.sin(a);
+      return this.aMundo(o, pvx + mx * ca - my * sa, pvy + mx * sa + my * ca);
     },
     paso(o) {
       o.t++;
-      const quedan = o.n - o.tirados, lejos = (o.fin - o.x) * o.dir;
-      if (lejos > 0) o.x += o.dir * 1.9;
-      o.hx = o.x; o.hy = AGUA_Y - 330; J.foco = { x: o.hx, y: o.hy, t: J.t };
-      if (o.t % 9 === 0) tono(70 + rnd(0, 20), 60, 0.15, 'sine', 0.06);   // pasos de gigante
-      if (o.t % 9 === 0) J.temblor = Math.max(J.temblor, 2);
-      if (o.t % 120 === 30) rotulo(pick(['¡HIP!', '¡QUÉ CALORET!', '¡AMOOOS!', '¡CALORET, CALORET!']), o.x, AGUA_Y - this.ALTO - 20, { tam: 2, col: '#ffe070', vida: 70, sube: 0.3 });
-      // va tirando hasta acabar, repartidos por el camino
-      const cada = Math.max(8, Math.floor(1300 / 1.9 / o.n));
-      if (quedan > 0 && o.t > 40 && o.t % cada === 0) {
-        const [hx, hy] = this.mano(o, o.tirados % 2);
-        J.obj.push({ tipo: 'trodebac', x: hx, y: hy, vx: rnd(-4.5, 4.5), vy: rnd(-4, 0.5), t: 0, activo: true, r: 3, giro: rnd(-0.4, 0.4), rot: 0, dueño: null });
-        o.tirados++; SONIDO.aire();
+      o.ang = Math.sin(o.t / 37) * 0.1 + Math.sin(o.t / 9) * 0.04;
+      // cae si no hay suelo bajo los pies
+      const suelo = [-14, 0, 14].some(d => Terreno.solido(o.x + d, o.y + 1));
+      if (!suelo) { o.vy = Math.min(9, (o.vy || 0) + G); o.y += o.vy; if (o.vy > 4) o.cayendo = true; }
+      else {
+        if (o.cayendo || o.vy > 3) { J.temblor = Math.max(J.temblor, 8); tono(60, 40, 0.3, 'sine', 0.15); rotulo('¡AY!', o.x, o.y - this.ALTO - 10, { tam: 1.5, col: '#ffe070', vida: 40 }); }
+        o.vy = 0; o.cayendo = false;
+        while (Terreno.solido(o.x, o.y)) o.y--;
       }
-      if (quedan <= 0 && o.t > 40) { o.sale = (o.sale || 0) + 1; o.x += o.dir * 3; if (o.sale > 160) o.muerto = true; }
-    },
-    dibuja() {},
-    dibujaFondo(o) {
-      const p = this.pos(o), im = imagenArma('rita');
-      if (!im) return;
-      const [sx, sy] = aPantalla(p.x, p.y), z = Z(), H = this.ALTO * z, W = H * im.naturalWidth / im.naturalHeight;
-      g.save(); g.translate(sx, sy); g.rotate(p.ang); g.globalAlpha = Math.min(1, o.t / 30, o.sale ? 1 - o.sale / 160 : 1);
-      g.imageSmoothingEnabled = false; g.drawImage(im, -W / 2, -H, W, H); g.restore(); g.globalAlpha = 1;
-    },
-  },
-  dana: {   // la ola cruza el mapa arrastrándolo todo y el mar sube para siempre
-    H: 480, SUBE: 300,
-    paso(o) {
-      o.t++; o.x += o.d * 5.5;
-      const recorrido = clamp(((o.x - (o.d > 0 ? -250 : MW + 250)) * o.d) / (MW + 500), 0, 1);
-      AGUA_Y = o.base - this.SUBE * recorrido;
-      o.y = AGUA_Y - 200; J.foco = { x: o.x, y: o.y, t: J.t };
-      J.temblor = Math.max(J.temblor, 3);
-      if (o.t % 5 === 0) tono(rnd(50, 80), 40, 0.3, 'sawtooth', 0.05);
-      if (o.t % 3 === 0) chasquido(0.2, 0.12, 600);
-      // arrastra a los que pilla y se come el terreno que golpea
-      const top = AGUA_Y - this.H;
-      for (const c of J.cucs) if (vivo(c) && !c.enviado && (c.x - o.x) * o.d > -200 && (c.x - o.x) * o.d < 15 && c.y > top) {
-        if (!c.danaT) { c.danaT = true; daña(c, 20); rotulo('¡GLUGLUGLU!', c.x, c.y - ALTO_CUC - 20, { col: '#8fd8f0', tam: 1.5, vida: 50 }); }
-        if (c.cuerda) c.cuerda = null;
-        c.estado = 'volando'; c.vx = o.d * 5.8; c.vy = Math.min(c.vy, -1.6); c.y -= 1; c.giro = 0.1 * o.d;
+      if (o.y > AGUA_Y) { chapuzon(o.x, 60); rotulo('¡GLUP! ¡HIP!', o.x, AGUA_Y - 60, { tam: 2, col: '#8fd8f0', vida: 80 }); o.muerto = true; return; }
+      o.hx = o.x; o.hy = o.y - this.ALTO * 0.6; J.foco = { x: o.hx, y: o.hy, t: J.t };
+      const quedan = o.n - o.tirados;
+      // anda tambaleándose; sube escalones pequeños y se da la vuelta si hay pared
+      if (suelo && !o.lanza && quedan > 0) {
+        const v = o.dir * (0.7 + 0.5 * Math.sin(o.t / 13)), nx = o.x + v;
+        let sube = 0; while (sube <= 12 && Terreno.solido(nx, o.y - sube)) sube++;
+        if (sube > 12 || Terreno.solido(nx + o.dir * 10, o.y - this.ALTO * 0.5)) o.dir = -o.dir;
+        else { o.x = nx; o.y -= sube; }
+        if (o.t % 26 === 0) { tono(70 + rnd(0, 20), 60, 0.12, 'sine', 0.05); J.temblor = Math.max(J.temblor, 1); }
       }
-      for (const b of J.obj) if (b !== o && (b.x - o.x) * o.d > -200 && (b.x - o.x) * o.d < 15 && b.y > top && b.x !== undefined) {
-        if (b.tipo === 'bombona') OBJETOS.bombona.explosion(b);
-        else if (b.fisica || b.tipo === 'mierda' || b.tipo === 'sushi' || b.tipo === 'lapida') { b.x += o.d * 5.5; b.suelo = false; b.vy = Math.min(b.vy || 0, -1); }
+      if (o.t % 110 === 40) {   // va soltando sus frases por orden
+        const f = RITA_FRASES[o.frase = ((o.frase ?? -1) + 1) % RITA_FRASES.length];
+        rotulo(f, o.x, o.y - this.ALTO - 16, { tam: 1.5, col: '#ffe070', vida: 90, sube: 0.3 }); tono(220, 160, 0.2, 'square', 0.05);
       }
-      if (o.t % 2 === 0) { const x = o.x + o.d * 6, y = AGUA_Y - rnd(0, this.H); if (Terreno.solido(x, y)) Terreno.agujero(x, y, rnd(10, 18), false); }
-      for (let i = 0; i < 3; i++) particula({ tipo: 'gota', x: o.x + rnd(-20, 10) * o.d, y: top + rnd(-10, 30), vx: o.d * rnd(2, 6), vy: rnd(-4, -1), g: G, r: rnd(1.5, 3), vida: 40, col: pick(['#ffffff', '#bfefff', '#8fd8f0']) });
-      if ((o.d > 0 && o.x > MW + 300) || (o.d < 0 && o.x < -300)) { AGUA_Y = o.base - this.SUBE; J.cucs.forEach(c => { c.danaT = false; }); o.muerto = true; }
+      // estampa un tro de bac: baja el brazo de golpe y lo suelta abajo con fuerza
+      if (o.lanza > 0) {
+        o.lanza++;
+        if (o.lanza === 16) {
+          const [hx, hy] = this.mano(o, o.brazo);
+          J.obj.push({ tipo: 'trodebac', x: hx, y: hy, vx: o.dir * rnd(0.5, 2.5) + rnd(-1, 1), vy: rnd(5, 7), t: 0, activo: true, r: 3, giro: rnd(-0.4, 0.4), rot: 0, dueño: null });
+          o.tirados++; SONIDO.aire();
+        }
+        if (o.lanza >= 24) o.lanza = 0;
+      } else if (quedan > 0 && suelo && o.t > 30 && o.t % 30 === 0) { o.lanza = 1; o.brazo = o.tirados % 2 ? 'd' : 'i'; }
+      if (quedan <= 0 && !o.lanza) { o.sale = (o.sale || 0) + 1; if (o.sale > 90) o.muerto = true; }
     },
     dibuja(o) {
-      const z = Z(), H = this.H, [fx] = aPantalla(o.x, 0), [, wy] = aPantalla(0, AGUA_Y), [, ty] = aPantalla(0, AGUA_Y - H), L = 700 * z, d = o.d;
-      // el cuerpo de la ola: sube desde atrás hasta la cresta, que se curva hacia delante
+      const cuerpo = imagenArma('rita_cuerpo');
+      const [sx, sy] = aPantalla(o.x, o.y), H = this.ALTO * Z(), s = H / 480, W = 326 * s;
+      g.save(); g.translate(sx, sy); g.rotate(o.ang); g.globalAlpha = Math.min(1, o.t / 15, o.sale ? 1 - o.sale / 90 : 1);
+      g.imageSmoothingEnabled = false;
+      if (o.dir < 0) g.scale(-1, 1);
+      if (!cuerpo) { const im = imagenArma('rita'); if (im) g.drawImage(im, -W / 2, -H, W, H); g.restore(); g.globalAlpha = 1; return; }
+      g.drawImage(cuerpo, -W / 2, -H, W, H);
+      for (const lado of ['i', 'd']) {
+        const im = imagenArma('rita_brazo_' + lado); if (!im) continue;
+        // el volteo de cuando mira a la izquierda ya gira los brazos hacia el otro lado
+        const [pvx, pvy] = this.PIVOTE[lado];
+        g.save(); g.translate((pvx - 163) * s, (pvy - 480) * s); g.rotate(this.giroBrazo(o, lado));
+        g.drawImage(im, -pvx * s, -pvy * s, W, H); g.restore();
+      }
+      g.restore(); g.globalAlpha = 1;
+    },
+  },
+  dana: {   // la ola cruza el mapa: lo que pilla flota y se lo lleva, se come el terreno, y el mar se queda alto para siempre
+    SUBE: 300,                 // lo que sube el mar al final
+    CRESTA: 60,                // distancia de la cresta al frente
+    COLA: 900,                 // largo del cuerpo de la ola por detrás
+    // altura de la superficie del agua en x (por encima de AGUA_Y), o null si ahí no hay ola
+    alto(o, x) {
+      const s = (o.x - x) * o.d;
+      if (s < -12 || s > this.COLA) return null;
+      if (s < 0) return o.hc * 0.15 * (1 + s / 12);
+      if (s < this.CRESTA) return o.hc * (0.15 + 0.85 * Math.sqrt(s / this.CRESTA));
+      return o.hc * Math.exp(-(s - this.CRESTA) / 320);
+    },
+    superficie(o, x) { const h = this.alto(o, x); return h === null ? null : AGUA_Y - h; },
+    // lo que está dentro del agua flota hacia la superficie y la corriente lo arrastra (fuerte en la cresta, flojo detrás)
+    arrastra(o, b, alto) {
+      const surf = this.superficie(o, b.x); if (surf === null) return false;
+      const fondo = b.y - alto * 0.5 - surf;              // > 0: está dentro del agua
+      if (fondo < -6) return false;
+      const s = (o.x - b.x) * o.d, corriente = o.v * clamp(1.15 - s / 500, 0.15, 1.15);
+      b.vx += (o.d * corriente - b.vx) * 0.12;
+      b.vy += (clamp(-fondo * 0.06, -3.5, 2.5) - b.vy) * 0.18 - G * 0.6;   // flota (compensa casi toda la gravedad)
+      return true;
+    },
+    paso(o) {
+      o.t++;
+      const base = o.base, fin = base - this.SUBE;
+      // el frente: acelera, y frena y pierde altura al chocar con mucho terreno
+      const fx = o.x + o.d * 8, top = AGUA_Y - o.hc;
+      let lleno = 0; for (let y = top; y < AGUA_Y; y += 16) if (Terreno.solido(fx, y)) lleno++;
+      const choque = lleno / Math.max(1, Math.ceil(o.hc / 16));
+      o.v = choque > 0.3 ? Math.max(2.6, o.v * 0.985) : Math.min(6.2, o.v + 0.06);
+      if (choque > 0.3) o.hc = Math.max(240, o.hc - 0.25);
+      o.x += o.d * o.v;
+      // el mar sube según avanza la ola (suave) y al final se balancea un rato hasta quedarse quieto
+      const recorrido = clamp(((o.x - o.x0) * o.d) / (MW + 500), 0, 1);
+      if (!o.fuera) AGUA_Y = base - this.SUBE * (recorrido * recorrido * (3 - 2 * recorrido));
+      else { o.fuera++; AGUA_Y = fin + Math.sin(o.fuera / 9) * 14 * Math.exp(-o.fuera / 50); if (o.fuera > 200) { AGUA_Y = fin; o.muerto = true; } return; }
+      o.y = AGUA_Y - o.hc * 0.6; J.foco = { x: o.x, y: o.y, t: J.t };
+      J.temblor = Math.max(J.temblor, 2 + choque * 4);
+      if (o.t % 5 === 0) tono(rnd(50, 80), 40, 0.3, 'sawtooth', 0.05);
+      if (o.t % 3 === 0) chasquido(0.2, 0.12, 600);
+      // se come el terreno con el que choca, más cuanto más alta es la ola
+      for (let k = 0; k < 3; k++) {
+        const y = AGUA_Y - rnd(0, o.hc * 0.9), x = o.x + o.d * rnd(0, 14);
+        if (Terreno.solido(x, y)) { Terreno.agujero(x, y, rnd(8, 14) * (o.hc / 320 + 0.3), false); if (Math.random() < 0.4) for (let q = 0; q < 4; q++) particula({ tipo: 'gota', x, y, vx: -o.d * rnd(1, 4), vy: rnd(-5, -2), g: G, r: rnd(2, 3.5), vida: 40, col: pick(['#ffffff', '#bfefff']) }); }
+      }
+      // los cucs: el primer golpe duele, luego flotan y se los lleva
+      for (const c of J.cucs) if (vivo(c) && !c.enviado && this.arrastra(o, c, ALTO_CUC)) {
+        if (!c.danaT) { c.danaT = true; daña(c, 20); rotulo('¡GLUGLUGLU!', c.x, c.y - ALTO_CUC - 20, { col: '#8fd8f0', tam: 1.5, vida: 50 }); c.vy = Math.min(c.vy, -3); }
+        if (c.cuerda) c.cuerda = null;
+        if (c.estado !== 'volando') { c.estado = 'volando'; c.y -= 2; }
+        c.giro = clamp(c.vx * 0.012, -0.08, 0.08);
+      }
+      // los objetos: la bombona revienta, lo demás flota como los cucs
+      for (const b of J.obj) {
+        if (b === o || b.x === undefined || b.y === undefined) continue;
+        if (b.tipo === 'bombona') { if (this.superficie(o, b.x) !== null && b.y > this.superficie(o, b.x)) OBJETOS.bombona.explosion(b); continue; }
+        if (!(b.fisica || b.tipo === 'mierda' || b.tipo === 'sushi' || b.tipo === 'lapida')) continue;
+        b.vx = b.vx || 0; b.vy = b.vy || 0;
+        if (this.arrastra(o, b, 10)) { b.suelo = false; if (!b.fisica) { b.x += b.vx; b.y += b.vy; } }
+      }
+      // espuma y salpicones en la cresta
+      const cx = o.x - o.d * this.CRESTA * 0.6, cy = AGUA_Y - o.hc;
+      for (let i = 0; i < 3; i++) particula({ tipo: 'gota', x: cx + rnd(-30, 50) * o.d, y: cy + rnd(-10, 30), vx: o.d * (o.v + rnd(-1, 2)), vy: rnd(-4, -1), g: G, r: rnd(1.5, 3), vida: 40, col: pick(['#ffffff', '#bfefff', '#8fd8f0']) });
+      if ((o.d > 0 && o.x > MW + 300 + this.COLA * 0.3) || (o.d < 0 && o.x < -300 - this.COLA * 0.3)) { AGUA_Y = fin; J.cucs.forEach(c => { c.danaT = false; }); o.fuera = 1; o.activo = true; }
+    },
+    dibuja(o) {
+      if (o.fuera) return;
+      const z = Z(), d = o.d, [, wy] = aPantalla(0, AGUA_Y + 6), N = 46;
+      const pts = [];
+      for (let k = 0; k <= N; k++) {
+        const s = -12 + (this.COLA + 12) * (1 - k / N), x = o.x - d * s, h = this.alto(o, x);
+        pts.push(aPantalla(x, AGUA_Y - h + Math.sin(J.t / 7 + k * 0.8) * 3 * Math.min(1, s / 200)));
+      }
+      const [, ty] = aPantalla(0, AGUA_Y - o.hc), [lx] = aPantalla(o.x, 0);
       g.save();
-      const gr = g.createLinearGradient(0, ty, 0, wy); gr.addColorStop(0, 'rgba(70,150,220,.92)'); gr.addColorStop(1, 'rgba(20,70,140,.92)');
-      g.fillStyle = gr; g.beginPath(); g.moveTo(fx - d * L, wy + 4);
-      for (let k = 0; k <= 20; k++) { const s = k / 20, x = fx - d * L * (1 - s), y = wy - (wy - ty) * Math.pow(s, 1.6) + Math.sin(J.t / 6 + k) * 3 * z; g.lineTo(x, y); }
-      g.quadraticCurveTo(fx + d * 60 * z, ty - 20 * z, fx + d * 70 * z, ty + 50 * z);
-      g.quadraticCurveTo(fx + d * 20 * z, ty + 40 * z, fx + d * 10 * z, ty + 90 * z);
-      g.lineTo(fx + d * 30 * z, wy + 4); g.closePath(); g.fill();
-      // espuma en la cresta
+      const gr = g.createLinearGradient(0, ty, 0, wy); gr.addColorStop(0, 'rgba(90,170,230,.9)'); gr.addColorStop(0.5, 'rgba(40,110,180,.9)'); gr.addColorStop(1, 'rgba(20,60,120,.92)');
+      g.fillStyle = gr; g.beginPath(); g.moveTo(pts[0][0], wy);
+      for (const [x, y] of pts) g.lineTo(x, y);
+      // el labio de la cresta se curva hacia delante
+      const [cx, cy] = aPantalla(o.x - d * this.CRESTA * 0.2, AGUA_Y - o.hc);
+      g.quadraticCurveTo(lx + d * 50 * z, cy - 10 * z, lx + d * 46 * z, cy + 40 * z);
+      g.quadraticCurveTo(lx + d * 18 * z, cy + 30 * z, lx + d * 6 * z, cy + 70 * z);
+      g.lineTo(lx + d * 14 * z, wy); g.closePath(); g.fill();
+      // línea de espuma por toda la superficie, más gorda en la cresta
+      g.strokeStyle = 'rgba(240,250,255,.85)'; g.lineCap = 'round';
+      for (let k = 1; k < pts.length; k++) { g.lineWidth = (k > N * 0.85 ? 6 : 2.5) * z; g.beginPath(); g.moveTo(pts[k - 1][0], pts[k - 1][1]); g.lineTo(pts[k][0], pts[k][1]); g.stroke(); }
       g.fillStyle = 'rgba(245,252,255,.95)';
-      for (let k = 0; k < 14; k++) { const s = 0.75 + k / 56, x = fx - d * L * (1 - s), y = wy - (wy - ty) * Math.pow(s, 1.6); g.beginPath(); g.arc(x, y, (4 + (k % 3) * 2) * z, 0, 7); g.fill(); }
-      g.beginPath(); g.arc(fx + d * 66 * z, ty + 46 * z, 8 * z, 0, 7); g.fill();
+      for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(lx + d * (44 - k * 7) * z, cy + (38 - k * 6) * z + Math.sin(J.t / 4 + k) * 2 * z, (5 + k % 2 * 3) * z, 0, 7); g.fill(); }
       g.restore();
     },
   },

@@ -9,7 +9,7 @@ const HAMBURGUESA = 120;   // ancho en el mundo
 const FAROLA = 190;        // alto de la farola de Poti
 const BALON = 44;          // diámetro del balón de Dani
 const ESPECIALES = [
-  { id: 'moto', de: 'garri', nombre: 'MOTO', tipo: 'usa', desc: '5 SEGUNDOS DE MOTO. SU HUMO ENVENENA.' },
+  { id: 'moto', de: 'garri', nombre: 'MOTO', tipo: 'usa', desc: '5 SEGUNDOS DE MOTO. CHAFA AL QUE PILLA Y SU HUMO SE QUEDA UNOS TURNOS.' },
   { id: 'forca', de: 'rubi', nombre: 'FORÇA UNIVERSAL', tipo: 'objetivo', desc: 'ELIGE LA DIANA, LUEGO APUNTA Y CARGA. VA TELEDIRIGIDA.' },
   { id: 'ascensor', de: 'moya', nombre: 'ASCENSOR AVERIADO', tipo: 'objetivo', desc: 'CAE UN ASCENSOR DEL CIELO. CLONC.' },
   { id: 'chut', de: 'dani', nombre: 'CHUT', tipo: 'apunta', desc: 'UN BALONAZO QUE MANDA LEJOS.' },
@@ -20,7 +20,7 @@ const ESPECIALES = [
   { id: 'alarma', de: 'heman', nombre: 'ALARMA DE INCENDIO', tipo: 'accion', desc: 'TODOS LOS RIVALES SALTAN DEL SUSTO.' },
   { id: 'pantallazo', de: 'jaume', nombre: 'PANTALLAZO AZUL', tipo: 'accion', desc: 'EL SIGUIENTE EQUIPO PIERDE EL TURNO.' },
   { id: 'cerveza', de: 'pirul', nombre: 'BOTE DE CERVEZA', tipo: 'carga', desc: 'AGITADO. REVIENTA CUANDO TÚ DIGAS Y SUELTA MÁS BOTES.' },
-  { id: 'cubitos', de: 'prosikito', nombre: 'CUBITOS DE HIELO', tipo: 'apunta', desc: 'DIEZ CUBITOS SEGUIDOS. CADA UNO QUITA 10.' },
+  { id: 'cubitos', de: 'prosikito', nombre: 'CUBITOS DE HIELO', tipo: 'apunta', desc: 'DIEZ CUBITOS SEGUIDOS. CADA UNO QUITA 7.' },
   { id: 'desaparece', de: 'salva', nombre: 'DESAPARECE', tipo: 'usa', desc: 'INVISIBLE E INTOCABLE HASTA SU TURNO.' },
   { id: 'perreo', de: 'concu', nombre: 'PERREO', tipo: 'accion', desc: 'LOS DE CERCA BAILAN Y PIERDEN EL TURNO.' },
   { id: 'patrulla', de: 'manza', nombre: 'COCHE PATRULLA', tipo: 'deja', desc: 'CRUZA ATROPELLANDO AL QUE PILLA.' },
@@ -82,6 +82,14 @@ function hielo(x, y, n = 8) { for (let i = 0; i < n; i++) particula({ tipo: 'tie
 //  'retirada' (5 s para huir), 'espera' (se acaba ya), 'sigue' (no gasta el turno)
 //  Las de tipo objetivo devuelven null si el sitio no vale.
 // ---------------------------------------------------------------------
+// La bola de la Força sale pequeña y llega gorda
+const FORCA_R = [6, 26];
+const HUMO_TURNOS = 3;   // turnos que se queda el humo de la moto
+// La grúa solo suelta donde debajo hay suelo antes de llegar al agua (mirando el ancho del cuc)
+function sueltaSegura(x, y) {
+  if (x < 10 || x > MW - 10) return false;
+  return [-8, 0, 8].every(d => { for (let yy = Math.max(0, Math.round(y)); yy < AGUA_Y; yy += 2) if (Terreno.solido(x + d, yy)) return true; return false; });
+}
 const ESP = {
   moto(c) {
     c.enMoto = true;
@@ -93,9 +101,9 @@ const ESP = {
   forca(c, f, hx, hy, dx, dy) {
     // 1 se elige el sitio con el cursor (J.diana) · 2 se apunta y se carga como el coet · 3 sale y luego va teledirigida
     const d = J.diana || { x: c.x + c.dir * 300, y: c.y - 40 }, v = 3 + f * 12;
-    J.obj.push({ tipo: 'forca', cuc: c, t: 0, r: 14, x: hx, y: hy, vx: dx * v, vy: dy * v, tx: d.x, ty: d.y, activo: true, camara: true });
+    J.obj.push({ tipo: 'forca', cuc: c, t: 0, r: FORCA_R[0], x: hx, y: hy, vx: dx * v, vy: dy * v, tx: d.x, ty: d.y, activo: true, camara: true });
     J.diana = null; J.aviso = null;
-    rotulo('¡FORÇA UNIVERSAL!', c.x, c.y - ALTO_CUC - 40, { tam: 2, grad: DEGRADADO.hielo, vida: 80, sube: 0.3 });
+    titulo('¡FORÇA UNIVERSAL!!!', DEGRADADO.hielo);
     tono(600, 150, 0.6, 'sawtooth', 0.1);
     return 'retirada';
   },
@@ -117,6 +125,7 @@ const ESP = {
       if (!o || Math.hypot(o.x - k.x, o.y - 30 - k.y) > 60) { aviso('APUNTA A ALGUIEN'); return null; }
       k.presa = o; k.y = Math.min(k.y, o.y - 160); aviso('AHORA ELIGE DÓNDE SOLTARLO'); return null;
     }
+    if (!sueltaSegura(k.x, k.y)) { aviso('AHÍ NO, QUE SE AHOGA'); return null; }
     J.obj.push({ tipo: 'grua', presa: k.presa, dx: k.x, dy: k.y, hx: k.presa.x, hy: J.cam.y - 600, fase: 'baja', t: 0, activo: true, camara: true });
     tono(120, 120, 0.3, 'sawtooth', 0.05);
     return 'retirada';
@@ -262,30 +271,33 @@ Object.assign(OBJETOS, {
         if (Entrada.pulsa('salto') || Entrada.pulsa('fuego')) { c.vx = c.dir * 3.4; c.vy = -5.2; c.estado = 'aire'; c.y -= 1; tono(200, 500, 0.15, 'sawtooth', 0.06); }
       }
       // tubo de escape: deja nubes que envenenan
-      if (o.t % 4 === 0) J.obj.push({ tipo: 'nube', x: c.x - c.dir * 22, y: c.y - 10, t: 0, vida: 320, r: rnd(13, 19), dueño: c });
+      if (o.t % 6 === 0) J.obj.push({ tipo: 'nube', x: c.x - c.dir * 22, y: c.y - 10, t: 0, hasta: (J.turnos || 0) + HUMO_TURNOS, r: rnd(13, 19), dueño: c });
       if (o.t % 2 === 0) particula({ tipo: 'humo', x: c.x - c.dir * 22, y: c.y - 8, vx: -c.dir * rnd(0.5, 1.2), vy: rnd(-0.6, -0.1), r: rnd(3, 5), vida: 50, col: pick(['#7a8a5a', '#8a9a6a', '#5a6a4a']) });
       if (o.t % 5 === 0) tono(70 + (Entrada.tiene('izq') || Entrada.tiene('der') ? 40 : 0), 60, 0.1, 'sawtooth', 0.04);
-      // atropella
+      // chafa al que pilla: le quita 10 y se queda en el sitio, aplastado (una vez por cada pasada)
       for (const v of J.cucs) if (v !== c && vivo(v) && !v.invisible && Math.abs(v.x - c.x) < 22 && Math.abs(v.y - c.y) < 30 && (v.atropello || 0) < J.t) {
-        v.atropello = J.t + 40; daña(v, 10); empuja(v, c.dir * 4, -4.5);
-        rotulo('¡APARTA!', v.x, v.y - 80, { tam: 1.5, col: '#ffe070', vida: 40 });
+        v.atropello = J.t + 70; v.chafado = J.t + 70; daña(v, 10); v.vx = 0;
+        rotulo('¡CHAF!', v.x, v.y - 80, { tam: 1.5, col: '#ffe070', vida: 40 }); SONIDO.golpe();
       }
     },
     dibuja(o) { const c = o.cuc; if (c.enMoto) enMundo(c.x, c.y, () => dibujoMoto(J.t), 0, c.dir); },
   },
   nube: {
     paso(o) {
-      o.t++; o.x += J.viento * 0.15; o.y -= 0.03;
-      if (o.t >= o.vida) { o.muerto = true; return; }
+      // se queda unos turnos casi quieta y va quitando vida al que esté dentro
+      o.t++; o.x += J.viento * 0.03; o.y -= o.t < 200 ? 0.03 : 0;
+      if (o.hasta !== undefined ? (J.turnos || 0) >= o.hasta && J.fase === 'turno' : o.t >= o.vida) { o.desvanece = (o.desvanece || 0) + 1; if (o.desvanece > 60) o.muerto = true; return; }
       if (o.t % 3) return;
-      for (const c of J.cucs) if (c !== o.dueño && vivo(c) && !c.veneno && !c.invisible && Math.hypot(c.x - o.x, c.y - 30 - o.y) < o.r + 14) {
+      for (const c of J.cucs) if (c !== o.dueño && vivo(c) && !c.invisible && Math.hypot(c.x - o.x, c.y - 30 - o.y) < o.r + 14) {
+        if ((c.humoT || 0) < J.t) { c.humoT = J.t + 40; daña(c, 1); }
+        if (c.veneno) continue;
         c.veneno = { d: 5, n: Infinity };
         rotulo('¡QUÉ PESTE!', c.x, c.y - ALTO_CUC - 30, { tam: 1.5, col: '#a8e06a', vida: 60 });
         tono(300, 150, 0.3, 'sawtooth', 0.05);
       }
     },
     dibuja(o) {
-      const [x, y] = aPantalla(o.x, o.y), z = Z(), a = Math.min(1, o.t / 10, (o.vida - o.t) / 60);
+      const [x, y] = aPantalla(o.x, o.y), z = Z(), a = Math.min(1, o.t / 10, o.hasta !== undefined ? 1 - (o.desvanece || 0) / 60 : (o.vida - o.t) / 60);
       if (imagenArma('nube')) { g.globalAlpha = 0.5 * a; enMundo(o.x, o.y, () => pintaImg('nube', o.r * 2.6, false, o.r % 2 > 1), Math.sin(o.t / 50) * 0.2); g.globalAlpha = 1; return; }
       g.globalAlpha = 0.32 * a; g.fillStyle = '#7f9a4a';
       for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(x + Math.cos(i * 2.1 + o.t / 40) * o.r * 0.4 * z, y + Math.sin(i * 2.1 + o.t / 40) * o.r * 0.25 * z, o.r * z * (0.7 + i * 0.12), 0, 7); g.fill(); }
@@ -301,13 +313,16 @@ Object.assign(OBJETOS, {
         o.vy += G * 0.6;
       } else {
         // luego se enciende y va a por la diana: gira poco a poco y acelera
-        if (o.t === 40) { tono(300, 1200, 0.4, 'sawtooth', 0.08); for (let k = 0; k < 16; k++) { const a = rnd(0, 6.28); particula({ tipo: 'chispa', x: o.x, y: o.y, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3, r: 1.5, vida: 20, col: '#bfefff' }); } }
+        if (o.t === 40) { o.d0 = Math.max(60, Math.hypot(o.tx - o.x, o.ty - o.y)); tono(300, 1200, 0.4, 'sawtooth', 0.08); for (let k = 0; k < 16; k++) { const a = rnd(0, 6.28); particula({ tipo: 'chispa', x: o.x, y: o.y, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3, r: 1.5, vida: 20, col: '#bfefff' }); } }
         const vel = Math.min(7, Math.hypot(o.vx, o.vy) + 0.08);
         const quiere = Math.atan2(o.ty - o.y, o.tx - o.x), va = Math.atan2(o.vy, o.vx);
         let d = quiere - va; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
         const na = va + clamp(d, -0.075, 0.075);
         o.vx = Math.cos(na) * vel; o.vy = Math.sin(na) * vel;
-        if (Math.hypot(o.tx - o.x, o.ty - o.y) < 8) { this.revienta(o); return; }
+        const falta = Math.hypot(o.tx - o.x, o.ty - o.y);
+        // la bola va creciendo poco a poco según se acerca a la diana
+        o.r = Math.max(o.r, FORCA_R[0] + (FORCA_R[1] - FORCA_R[0]) * clamp(1 - falta / o.d0, 0, 1));
+        if (falta < 8) { this.revienta(o); return; }
         if (o.t > 600) o.ty = AGUA_Y + 50;   // si da vueltas sin llegar, que caiga
       }
       const pasos = Math.ceil(Math.hypot(o.vx, o.vy) / 2);
@@ -493,7 +508,7 @@ Object.assign(OBJETOS, {
         o.x += o.vx / pasos; o.y += o.vy / pasos;
         if (o.y > AGUA_Y) { chapuzon(o.x, 4); o.muerto = true; return; }
         const c = cucEn(o.x, o.y, 2, o.dueño);
-        if (c) { daña(c, 10); c.vx += o.vx * 0.12; c.vy -= 0.8; if (c.estado === 'suelo') { c.estado = 'aire'; c.y -= 1; } hielo(o.x, o.y); chasquido(0.06, 0.2, 5000, null, null, 'highpass'); o.muerto = true; return; }
+        if (c) { daña(c, 7); c.vx += o.vx * 0.12; c.vy -= 0.8; if (c.estado === 'suelo') { c.estado = 'aire'; c.y -= 1; } hielo(o.x, o.y); chasquido(0.06, 0.2, 5000, null, null, 'highpass'); o.muerto = true; return; }
         if (Terreno.solido(o.x, o.y)) { Terreno.agujero(o.x, o.y, 5, false); hielo(o.x, o.y, 5); tono(2000, 1500, 0.04, 'square', 0.03); o.muerto = true; return; }
       }
       if (o.x < -300 || o.x > MW + 300) o.muerto = true;
