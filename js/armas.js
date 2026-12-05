@@ -121,6 +121,7 @@ function daña(c, n) {
   c.dañoTurno += n;
   if (J.fase !== 'inicio') J.foco = { c, t: J.t };
   rotulo('-' + n, c.x, c.y - ALTO_CUC - 14, { col: c.eq.col, tam: 2, vida: 80, sube: 0.6 });
+  if (n >= 12 && c.vida > 0 && Math.random() < 0.55 && typeof habla === 'function') habla(c, pick(FRASES.golpe));
   if (c === J.actual && J.fase === 'turno') J.acabaTurno = true;   // si te haces daño a ti mismo, se acaba el turno
 }
 function empuja(c, vx, vy) {

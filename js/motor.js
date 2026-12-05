@@ -6,7 +6,7 @@
 //            RETROCESO salto alto · TAB armas · + - zoom · W A S D mover la cámara · P pausa · ESC volver
 //   Mando (uno que se van pasando): A disparar · B saltar · X armas · Y salto atrás · LB RB zoom
 //            stick derecho cámara · START pausa · SELECT volver
-//   Móvil: cruceta, botones DISPARA, SALTA, ARMAS, salto atrás, zoom y arrastrar la pantalla para mirar
+//   Móvil: cuatro flechas, botones DISPARA, SALTA, ARMAS, salto atrás, zoom y arrastrar la pantalla para mirar
 // =====================================================================
 
 const cv = document.getElementById('juego');
@@ -139,10 +139,8 @@ const Tactil = (() => {
     css.textContent = `
       #tactil { position: fixed; inset: 0; pointer-events: none; z-index: 5; font-family: monospace; user-select: none; -webkit-user-select: none; }
       #tactil * { touch-action: none; -webkit-tap-highlight-color: transparent; }
-      #cruceta { position: absolute; left: 3vw; bottom: 5vh; width: 34vh; height: 34vh; max-width: 190px; max-height: 190px; border-radius: 50%;
-        background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.25); pointer-events: auto; }
-      #cruceta .bola { position: absolute; left: 50%; top: 50%; width: 40%; height: 40%; margin: -20% 0 0 -20%; border-radius: 50%;
-        background: rgba(255,255,255,.28); border: 2px solid rgba(255,255,255,.5); }
+      #cruceta { position: absolute; left: 3vw; bottom: 5vh; width: 36vh; height: 36vh; max-width: 200px; max-height: 200px; }
+      #tactil #cruceta button { width: 34%; height: 34%; border-radius: 22%; background: rgba(255,255,255,.2); font: bold 26px sans-serif; }
       #botones { position: absolute; right: 3vw; bottom: 5vh; width: 40vh; height: 40vh; max-width: 220px; max-height: 220px; }
       #tactil button { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); color: #fff; font: bold 11px monospace;
         pointer-events: auto; padding: 0; text-shadow: 0 1px 2px #000; }
@@ -156,7 +154,12 @@ const Tactil = (() => {
     document.head.appendChild(css);
     const capa = document.createElement('div'); capa.id = 'tactil';
     capa.innerHTML = `
-      <div id="cruceta"><div class="bola"></div></div>
+      <div id="cruceta">
+        <button data-a="arr" style="left:33%;top:0">▲</button>
+        <button data-a="izq" style="left:0;top:33%">◀</button>
+        <button data-a="der" style="right:0;top:33%">▶</button>
+        <button data-a="aba" style="left:33%;bottom:0">▼</button>
+      </div>
       <div id="botones">
         <button data-a="fuego,aceptar" style="right:0;top:30%;width:46%;height:46%;background:rgba(247,37,133,.5)">DISPARA</button>
         <button data-a="salto,volver" style="left:6%;bottom:2%;width:44%;height:44%;background:rgba(76,201,240,.45)">SALTA</button>
@@ -184,28 +187,6 @@ const Tactil = (() => {
       const suelta = () => { b.classList.remove('on'); acc.forEach(a => Entrada.tactil.delete(a)); };
       b.addEventListener('pointerup', suelta); b.addEventListener('pointercancel', suelta); b.addEventListener('lostpointercapture', suelta);
     });
-    const cr = document.getElementById('cruceta'), bola = cr.querySelector('.bola');
-    let dedo = null;
-    const DIRS = ['izq', 'der', 'arr', 'aba'];
-    const mueve = e => {
-      const r = cr.getBoundingClientRect(), R = r.width / 2;
-      let dx = (e.clientX - r.left - R) / R, dy = (e.clientY - r.top - R) / R;
-      const d = Math.hypot(dx, dy); if (d > 1) { dx /= d; dy /= d; }
-      bola.style.transform = `translate(${dx * R * 0.55}px, ${dy * R * 0.55}px)`;
-      DIRS.forEach(k => Entrada.tactil.delete(k));
-      if (d > 0.3) {
-        const a = Math.atan2(dy, dx) * 180 / Math.PI;
-        if (a > -67.5 && a < 67.5) Entrada.tactil.add('der');
-        if (a > 112.5 || a < -112.5) Entrada.tactil.add('izq');
-        if (a > 22.5 && a < 157.5) Entrada.tactil.add('aba');
-        if (a < -22.5 && a > -157.5) Entrada.tactil.add('arr');
-        DIRS.forEach(k => { if (Entrada.tactil.has(k)) Entrada.toques.add(k); });
-      }
-    };
-    cr.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); iniciaAudio(); Entrada.usa('tactil'); dedo = e.pointerId; try { cr.setPointerCapture(dedo); } catch (_) {} mueve(e); });
-    cr.addEventListener('pointermove', e => { if (e.pointerId === dedo) mueve(e); });
-    const fin = e => { if (e.pointerId !== dedo) return; dedo = null; bola.style.transform = ''; DIRS.forEach(k => Entrada.tactil.delete(k)); };
-    cr.addEventListener('pointerup', fin); cr.addEventListener('pointercancel', fin); cr.addEventListener('lostpointercapture', fin);
     if (!(document.fullscreenEnabled || document.webkitFullscreenEnabled)) capa.querySelector('[data-a=pantalla]').style.display = 'none';
   }
   function muestra(si) {

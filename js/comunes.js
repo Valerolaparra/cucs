@@ -42,7 +42,7 @@ Object.assign(ESP, {
     return 'sigue';
   },
   humareda(c) {
-    c.chorro = true;
+    c.chorro = 'humo';   // con la humareda se puede ir andando
     J.obj.push({ tipo: 'chorro', clase: 'humo', cuc: c, t: 0, gotas: [], daño: new Map(), activo: true });
     if (c.angulo > 20 || c.angulo < -70) c.angulo = -10;
     return 'sigue';
@@ -240,7 +240,7 @@ Object.assign(OBJETOS, {
       } else if (vale) {
         if (Entrada.tiene('arr')) c.angulo = Math.max(-80, c.angulo - 1.1);
         if (Entrada.tiene('aba')) c.angulo = Math.min(45, c.angulo + 1.1);
-        if (Entrada.pulsa('izq')) c.dir = -1; if (Entrada.pulsa('der')) c.dir = 1;
+        if (meada) { if (Entrada.pulsa('izq')) c.dir = -1; if (Entrada.pulsa('der')) c.dir = 1; }
         const a = c.angulo * Math.PI / 180, v = meada ? 5.6 : 4.6;
         const [x, y] = meada ? [c.x + c.dir * 9, c.y - 24] : bocaDe(c);
         for (let k = 0; k < (meada ? 2 : 1); k++) o.gotas.push({ x, y, vx: c.dir * Math.cos(a) * v + rnd(-0.25, 0.25), vy: Math.sin(a) * v + rnd(-0.25, 0.25), t: 0, r: meada ? 1.6 : 6 });

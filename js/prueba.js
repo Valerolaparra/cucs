@@ -34,6 +34,7 @@ const Prueba = {
     const t = J.faseT;
     if (id === 'dron' && J.fase === 'control') { if (!this.dronT) this.dronT = J.t; const d = J.t - this.dronT; if (d === 5) teclasAbajo.add(J.actual.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (d === 70) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); teclasToque.add('Space'); } }
     if (id === 'piara' && J.faseT > 0 && [70, 110, 150].includes(J.faseT) && J.fase === 'retirada') teclasToque.add('Space');
+    if (id === 'humareda' && J.fase === 'turno') { if (t === 120) teclasAbajo.add(c.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (t === 260) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); } }
     if (id === 'patinete' && J.fase === 'turno') { if (t === 10) teclasAbajo.add(c.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (t === 200) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); } }
     if (J.fase === 'turno' && t % 30 === 0) { if (!Array.isArray(J.registro)) J.registro = []; J.registro.push([t, J.fase, J.cucs.map(o => o.vida).join(' ')]); }
   },

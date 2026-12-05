@@ -67,7 +67,7 @@ Object.assign(ESP, {
   },
   dana(c) {
     const d = c.dir;
-    J.obj.push({ tipo: 'dana', d, x: d > 0 ? -250 : MW + 250, x0: d > 0 ? -250 : MW + 250, y: AGUA_Y - 200, t: 0, v: 3, hc: 440, base: AGUA_Y, activo: true, camara: true });
+    J.obj.push({ tipo: 'dana', d, x: d > 0 ? -250 : MW + 250, y: AGUA_Y - 200, t: 0, base: AGUA_Y, fondo: true, activo: true, camara: true });
     rotulo('¡QUE VIENE LA DANA!', c.x, c.y - ALTO_CUC - 30, { tam: 2, col: '#8fd8f0', vida: 90 });
     tono(60, 40, 2, 'sawtooth', 0.12);
     return 'retirada';
@@ -111,7 +111,7 @@ Object.assign(ESP, {
     return 'retirada';
   },
   petardobomba(c) {
-    J.obj.push({ tipo: 'petardobomba', x: c.x + c.dir * 24, y: c.y - 12, vx: c.dir * 0.5, vy: -1.4, r: 11, fisica: true, t: 0, mecha: 600, activo: true });
+    J.obj.push({ tipo: 'petardobomba', x: c.x + c.dir * 24, y: c.y - 12, vx: c.dir * 0.5, vy: -1.4, r: 11, fisica: true, t: 0, mecha: 600, activo: true, camara: true });
     c.accion = { pose: 'punyo0', t: 14 }; tono(200, 120, 0.1, 'square', 0.05);
     return 'retirada';
   },
@@ -382,13 +382,16 @@ Object.assign(OBJETOS, {
   },
   petardobomba: {
     paso(o) {
+      // después de explotar se queda un rato (invisible) para que la cámara vea el destrozo
+      if (o.boom) { if (++o.boom > 80) o.muerto = true; J.foco = { x: o.x, y: o.y, t: J.t }; return; }
       o.t++; fisicaObjeto(o, 0.25);
       if (o.y > AGUA_Y) { chapuzon(o.x, 14); o.muerto = true; return; }
       if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x - 38, y: o.y + o.r - 10, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1.4, vida: rnd(8, 16), g: 0.05 });
       if (o.t % (o.mecha - o.t < 120 ? 10 : 30) === 0) chasquido(0.08, 0.08, 5000, null, null, 'highpass');
-      if (o.t >= o.mecha) { explota(o.x, o.y - 6, 125, 90, { texto: '¡20 DUROS!' }); J.temblor = Math.max(J.temblor, 28); o.muerto = true; }
+      if (o.t >= o.mecha) { explota(o.x, o.y - 6, 125, 90, { texto: '¡20 DUROS!' }); J.temblor = Math.max(J.temblor, 28); o.boom = 1; }
     },
     dibuja(o) {
+      if (o.boom) return;
       dibujaArma('petardobomba', o.x, o.y + o.r - 6, 0, 1);
       const s = Math.ceil((o.mecha - o.t) / 60), [x, y] = aPantalla(o.x, o.y - 60);
       txt(String(s), x, y, { tam: 1.5, col: s <= 3 ? '#ff5050' : '#ffffff', alinea: 'centro' });
@@ -540,97 +543,108 @@ Object.assign(OBJETOS, {
       g.restore(); g.globalAlpha = 1;
     },
   },
-  dana: {   // la ola cruza el mapa: lo que pilla flota y se lo lleva, se come el terreno, y el mar se queda alto para siempre
-    SUBE: 300,                 // lo que sube el mar al final
-    CRESTA: 60,                // distancia de la cresta al frente
-    COLA: 900,                 // largo del cuerpo de la ola por detrás
-    // altura de la superficie del agua en x (por encima de AGUA_Y), o null si ahí no hay ola
-    alto(o, x) {
-      const s = (o.x - x) * o.d;
-      if (s < -12 || s > this.COLA) return null;
-      if (s < 0) return o.hc * 0.15 * (1 + s / 12);
-      if (s < this.CRESTA) return o.hc * (0.15 + 0.85 * Math.sqrt(s / this.CRESTA));
-      return o.hc * Math.exp(-(s - this.CRESTA) / 320);
+  dana: {   // simulación de aguas someras en 1D: por un lado entra un montón de agua, se forma la ola, cruza, rebota y se calma
+    SUBE: 300,                // lo que sube el mar al final
+    DX: 10,                   // ancho de cada columna de agua
+    HONDO: 400,               // profundidad del mar antes de la Dana (el fondo es imaginario)
+    GRAV: 0.07,               // gravedad del agua: velocidad de la ola ~ raíz(GRAV * profundidad) ≈ 5 a 7 por paso
+    ENTRADA: 300,             // pasos que tarda en entrar toda el agua
+    iniciar(o) {
+      const N = Math.ceil((MW + 500) / this.DX) + 1;
+      o.N = N; o.x0 = -250; o.fondoY = o.base + this.HONDO;
+      o.h = new Float32Array(N).fill(this.HONDO);       // profundidad de cada columna
+      o.u = new Float32Array(N + 1);                      // velocidad en las caras entre columnas
+      o.metido = 0; o.total = this.SUBE * (N - 1) * this.DX;
     },
-    superficie(o, x) { const h = this.alto(o, x); return h === null ? null : AGUA_Y - h; },
-    // lo que está dentro del agua flota hacia la superficie y la corriente lo arrastra (fuerte en la cresta, flojo detrás)
-    arrastra(o, b, alto) {
-      const surf = this.superficie(o, b.x); if (surf === null) return false;
-      const fondo = b.y - alto * 0.5 - surf;              // > 0: está dentro del agua
-      if (fondo < -6) return false;
-      const s = (o.x - b.x) * o.d, corriente = o.v * clamp(1.15 - s / 500, 0.15, 1.15);
-      b.vx += (o.d * corriente - b.vx) * 0.12;
-      b.vy += (clamp(-fondo * 0.06, -3.5, 2.5) - b.vy) * 0.18 - G * 0.6;   // flota (compensa casi toda la gravedad)
-      return true;
-    },
+    col(o, x) { return clamp((x - o.x0) / this.DX, 0, o.N - 1.001); },
+    superficie(o, x) { const f = this.col(o, x), i = Math.floor(f), a = f - i; return o.fondoY - (o.h[i] * (1 - a) + o.h[i + 1] * a); },
+    corriente(o, x) { const i = Math.round(this.col(o, x)); return (o.u[i] + o.u[i + 1]) / 2; },
     paso(o) {
+      if (!o.h) this.iniciar(o);
       o.t++;
-      const base = o.base, fin = base - this.SUBE;
-      // el frente: acelera, y frena y pierde altura al chocar con mucho terreno
-      const fx = o.x + o.d * 8, top = AGUA_Y - o.hc;
-      let lleno = 0; for (let y = top; y < AGUA_Y; y += 16) if (Terreno.solido(fx, y)) lleno++;
-      const choque = lleno / Math.max(1, Math.ceil(o.hc / 16));
-      o.v = choque > 0.3 ? Math.max(2.6, o.v * 0.985) : Math.min(6.2, o.v + 0.06);
-      if (choque > 0.3) o.hc = Math.max(240, o.hc - 0.25);
-      o.x += o.d * o.v;
-      // el mar sube según avanza la ola (suave) y al final se balancea un rato hasta quedarse quieto
-      const recorrido = clamp(((o.x - o.x0) * o.d) / (MW + 500), 0, 1);
-      if (!o.fuera) AGUA_Y = base - this.SUBE * (recorrido * recorrido * (3 - 2 * recorrido));
-      else { o.fuera++; AGUA_Y = fin + Math.sin(o.fuera / 9) * 14 * Math.exp(-o.fuera / 50); if (o.fuera > 200) { AGUA_Y = fin; o.muerto = true; } return; }
-      o.y = AGUA_Y - o.hc * 0.6; J.foco = { x: o.x, y: o.y, t: J.t };
-      J.temblor = Math.max(J.temblor, 2 + choque * 4);
-      if (o.t % 5 === 0) tono(rnd(50, 80), 40, 0.3, 'sawtooth', 0.05);
-      if (o.t % 3 === 0) chasquido(0.2, 0.12, 600);
-      // se come el terreno con el que choca, más cuanto más alta es la ola
-      for (let k = 0; k < 3; k++) {
-        const y = AGUA_Y - rnd(0, o.hc * 0.9), x = o.x + o.d * rnd(0, 14);
-        if (Terreno.solido(x, y)) { Terreno.agujero(x, y, rnd(8, 14) * (o.hc / 320 + 0.3), false); if (Math.random() < 0.4) for (let q = 0; q < 4; q++) particula({ tipo: 'gota', x, y, vx: -o.d * rnd(1, 4), vy: rnd(-5, -2), g: G, r: rnd(2, 3.5), vida: 40, col: pick(['#ffffff', '#bfefff']) }); }
+      const { N, h, u } = o, DX = this.DX, Gw = this.GRAV, sub = 2, dt = 1 / sub;
+      for (let k = 0; k < sub; k++) {
+        // entra agua por el borde de donde viene la ola, con fuerza, hasta completar lo que tiene que subir el mar
+        let qin = 0;
+        if (o.metido < o.total) { qin = Math.min(o.total - o.metido, (o.total / this.ENTRADA) * Math.min(1, o.t / 25) * 1.25 * dt); o.metido += qin; }
+        // aceleración por la diferencia de altura (y un poco de rozamiento para que acabe calmándose)
+        const roce = o.metido < o.total || o.t < this.ENTRADA + 250 ? 0.9985 : 0.995;   // tras el primer rebote se va calmando
+        for (let f = 1; f < N; f++) u[f] = (u[f] - Gw * dt * (h[f] - h[f - 1]) / DX) * roce;
+        u[0] = 0; u[N] = 0;
+        // el agua se mueve de columna en columna (lo que lleva cada cara sale de la columna de aguas arriba)
+        const q = new Float32Array(N + 1);
+        for (let f = 1; f < N; f++) q[f] = u[f] * (u[f] > 0 ? h[f - 1] : h[f]);
+        for (let i = 0; i < N; i++) h[i] = Math.max(1, h[i] - dt * (q[i + 1] - q[i]) / DX);
+        const ent = o.d > 0 ? 0 : N - 1, ent2 = o.d > 0 ? 1 : N - 2;
+        h[ent] += qin / DX * 0.6; h[ent2] += qin / DX * 0.4;
+        if (qin) u[o.d > 0 ? 1 : N - 1] += o.d * 0.35 * dt;   // empuje de la riada
       }
-      // los cucs: el primer golpe duele, luego flotan y se los lleva
+      // dónde está el frente: la columna con más pendiente a favor de la ola
+      let fi = 0, fp = -1;
+      for (let i = 1; i < N - 1; i++) { const pend = (h[i - 1] - h[i + 1]) * o.d; if (pend > fp) { fp = pend; fi = i; } }
+      o.x = o.x0 + fi * DX; o.fp = fp;
+      // el mar "normal" queda por debajo de la parte más baja de la riada
+      let hmin = Infinity, hmax = 0, suma = 0; for (let i = 0; i < N; i++) { hmin = Math.min(hmin, h[i]); hmax = Math.max(hmax, h[i]); suma += h[i]; }
+      AGUA_Y = o.fondoY - hmin;
+      o.y = this.superficie(o, o.x); o.hx = o.x; o.hy = o.y - 100; J.foco = { x: o.hx, y: o.hy, t: J.t };
+      J.temblor = Math.max(J.temblor, clamp(fp / 20, 0, 5));
+      if (o.t % 5 === 0) tono(rnd(50, 80), 40, 0.3, 'sawtooth', clamp(fp / 600, 0.01, 0.06));
+      if (o.t % 3 === 0 && fp > 30) chasquido(0.2, 0.12, 600);
+      // espuma y salpicones donde la ola rompe (mucha pendiente), y se come el terreno que pilla en el frente
+      for (let i = 1; i < N - 1; i++) {
+        const pend = (h[i - 1] - h[i + 1]) * o.d; if (pend < 25 || Math.random() > pend / 300) continue;
+        const x = o.x0 + i * DX, y = o.fondoY - h[i], v = this.corriente(o, x);
+        particula({ tipo: 'gota', x: x + rnd(-5, 5), y: y + rnd(-6, 6), vx: v * rnd(0.8, 1.6), vy: rnd(-5, -1.5) - pend / 80, g: G, r: rnd(1.5, 3.2), vida: 40, col: pick(['#ffffff', '#e8f8ff', '#bfefff']) });
+        if (Math.abs(v) > 2.5) { const ty = y + rnd(0, 60); if (Terreno.solido(x + o.d * 6, ty)) Terreno.agujero(x + o.d * 6, ty, rnd(6, 11), false); }
+      }
+      // los cucs y los objetos dentro del agua: flotan y se los lleva la corriente
       for (const c of J.cucs) if (vivo(c) && !c.enviado && this.arrastra(o, c, ALTO_CUC)) {
-        if (!c.danaT) { c.danaT = true; daña(c, 20); rotulo('¡GLUGLUGLU!', c.x, c.y - ALTO_CUC - 20, { col: '#8fd8f0', tam: 1.5, vida: 50 }); c.vy = Math.min(c.vy, -3); }
+        const v = this.corriente(o, c.x);
+        if (!c.danaT && Math.abs(v) > 2) { c.danaT = true; daña(c, 20); rotulo('¡GLUGLUGLU!', c.x, c.y - ALTO_CUC - 20, { col: '#8fd8f0', tam: 1.5, vida: 50 }); }
         if (c.cuerda) c.cuerda = null;
         if (c.estado !== 'volando') { c.estado = 'volando'; c.y -= 2; }
         c.giro = clamp(c.vx * 0.012, -0.08, 0.08);
       }
-      // los objetos: la bombona revienta, lo demás flota como los cucs
       for (const b of J.obj) {
         if (b === o || b.x === undefined || b.y === undefined) continue;
-        if (b.tipo === 'bombona') { if (this.superficie(o, b.x) !== null && b.y > this.superficie(o, b.x)) OBJETOS.bombona.explosion(b); continue; }
+        if (b.tipo === 'bombona') { if (b.y > this.superficie(o, b.x)) OBJETOS.bombona.explosion(b); continue; }
         if (!(b.fisica || b.tipo === 'mierda' || b.tipo === 'sushi' || b.tipo === 'lapida')) continue;
         b.vx = b.vx || 0; b.vy = b.vy || 0;
         if (this.arrastra(o, b, 10)) { b.suelo = false; if (!b.fisica) { b.x += b.vx; b.y += b.vy; } }
       }
-      // espuma y salpicones en la cresta
-      const cx = o.x - o.d * this.CRESTA * 0.6, cy = AGUA_Y - o.hc;
-      for (let i = 0; i < 3; i++) particula({ tipo: 'gota', x: cx + rnd(-30, 50) * o.d, y: cy + rnd(-10, 30), vx: o.d * (o.v + rnd(-1, 2)), vy: rnd(-4, -1), g: G, r: rnd(1.5, 3), vida: 40, col: pick(['#ffffff', '#bfefff', '#8fd8f0']) });
-      if ((o.d > 0 && o.x > MW + 300 + this.COLA * 0.3) || (o.d < 0 && o.x < -300 - this.COLA * 0.3)) { AGUA_Y = fin; J.cucs.forEach(c => { c.danaT = false; }); o.fuera = 1; o.activo = true; }
-    },
-    dibuja(o) {
-      if (o.fuera) return;
-      const z = Z(), d = o.d, [, wy] = aPantalla(0, AGUA_Y + 6), N = 46;
-      const pts = [];
-      for (let k = 0; k <= N; k++) {
-        const s = -12 + (this.COLA + 12) * (1 - k / N), x = o.x - d * s, h = this.alto(o, x);
-        pts.push(aPantalla(x, AGUA_Y - h + Math.sin(J.t / 7 + k * 0.8) * 3 * Math.min(1, s / 200)));
+      // cuando ya ha entrado toda el agua y se ha calmado, el mar se queda arriba
+      if (o.metido >= o.total && o.t > this.ENTRADA + 250 && (hmax - hmin < 40 || o.t > 1500)) {
+        // ya casi quieta: se acaba de aplanar poco a poco hasta el nivel final
+        const media = suma / N; for (let i = 0; i < N; i++) { h[i] += (media - h[i]) * 0.04; } u.fill(0);
+        if (hmax - hmin < 3) { AGUA_Y = o.fondoY - media; J.cucs.forEach(c => { c.danaT = false; }); o.muerto = true; }
       }
-      const [, ty] = aPantalla(0, AGUA_Y - o.hc), [lx] = aPantalla(o.x, 0);
-      g.save();
-      const gr = g.createLinearGradient(0, ty, 0, wy); gr.addColorStop(0, 'rgba(90,170,230,.9)'); gr.addColorStop(0.5, 'rgba(40,110,180,.9)'); gr.addColorStop(1, 'rgba(20,60,120,.92)');
-      g.fillStyle = gr; g.beginPath(); g.moveTo(pts[0][0], wy);
-      for (const [x, y] of pts) g.lineTo(x, y);
-      // el labio de la cresta se curva hacia delante
-      const [cx, cy] = aPantalla(o.x - d * this.CRESTA * 0.2, AGUA_Y - o.hc);
-      g.quadraticCurveTo(lx + d * 50 * z, cy - 10 * z, lx + d * 46 * z, cy + 40 * z);
-      g.quadraticCurveTo(lx + d * 18 * z, cy + 30 * z, lx + d * 6 * z, cy + 70 * z);
-      g.lineTo(lx + d * 14 * z, wy); g.closePath(); g.fill();
-      // línea de espuma por toda la superficie, más gorda en la cresta
-      g.strokeStyle = 'rgba(240,250,255,.85)'; g.lineCap = 'round';
-      for (let k = 1; k < pts.length; k++) { g.lineWidth = (k > N * 0.85 ? 6 : 2.5) * z; g.beginPath(); g.moveTo(pts[k - 1][0], pts[k - 1][1]); g.lineTo(pts[k][0], pts[k][1]); g.stroke(); }
-      g.fillStyle = 'rgba(245,252,255,.95)';
-      for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(lx + d * (44 - k * 7) * z, cy + (38 - k * 6) * z + Math.sin(J.t / 4 + k) * 2 * z, (5 + k % 2 * 3) * z, 0, 7); g.fill(); }
-      g.restore();
     },
+    arrastra(o, b, alto) {
+      const surf = this.superficie(o, b.x), fondo = b.y - alto * 0.5 - surf;   // > 0: está dentro del agua
+      if (fondo < -6) return false;
+      b.vx += (this.corriente(o, b.x) * 1.1 - b.vx) * 0.12;
+      b.vy += (clamp(-fondo * 0.06, -3.5, 2.5) - b.vy) * 0.18 - G * 0.6;    // flota (compensa casi toda la gravedad)
+      return true;
+    },
+    // la riada se pinta como el mar: una capa detrás del terreno y otra translúcida delante
+    capa(o, delante) {
+      if (!o.h) return;
+      const z = Z(), x0 = J.cam.x - PW / 2 / z - 20, x1 = J.cam.x + PW / 2 / z + 20, esc = J.esc;
+      g.fillStyle = delante ? esc.agua[1] : esc.agua[0]; g.globalAlpha = delante ? 0.7 : 1;
+      g.beginPath(); g.moveTo(0, PH);
+      const pts = [];
+      for (let x = x0; x <= x1; x += 6) { const [sx, sy] = aPantalla(x, this.superficie(o, x) + (delante ? 8 : -4) + Math.sin(x / 30 + J.t / 8) * 2.5); pts.push([sx, sy]); g.lineTo(sx, sy); }
+      g.lineTo(PW, PH); g.closePath(); g.fill(); g.globalAlpha = 1;
+      if (!delante) return;
+      // espuma: más gorda donde la ola rompe
+      g.strokeStyle = 'rgba(245,252,255,.9)'; g.lineCap = 'round';
+      for (let k = 1; k < pts.length; k++) {
+        const x = x0 + k * 6, pend = Math.abs(this.superficie(o, x - 8) - this.superficie(o, x + 8));
+        g.lineWidth = clamp(1.5 + pend / 6, 1.5, 7) * z; g.beginPath(); g.moveTo(pts[k - 1][0], pts[k - 1][1] - 6 * z); g.lineTo(pts[k][0], pts[k][1] - 6 * z); g.stroke();
+      }
+    },
+    dibujaFondo(o) { this.capa(o, false); },
+    dibuja(o) { this.capa(o, true); },
   },
 });
 

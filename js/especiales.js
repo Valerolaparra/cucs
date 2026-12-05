@@ -321,7 +321,7 @@ Object.assign(OBJETOS, {
         o.vx = Math.cos(na) * vel; o.vy = Math.sin(na) * vel;
         const falta = Math.hypot(o.tx - o.x, o.ty - o.y);
         // la bola va creciendo poco a poco según se acerca a la diana
-        o.r = Math.max(o.r, FORCA_R[0] + (FORCA_R[1] - FORCA_R[0]) * clamp(1 - falta / o.d0, 0, 1));
+        o.r = Math.max(o.r, FORCA_R[0] + (FORCA_R[1] - FORCA_R[0]) * clamp(2 * (1 - falta / o.d0), 0, 1));   // crece rápido: a mitad de camino ya está gorda
         if (falta < 8) { this.revienta(o); return; }
         if (o.t > 600) o.ty = AGUA_Y + 50;   // si da vueltas sin llegar, que caiga
       }

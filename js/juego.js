@@ -313,6 +313,7 @@ function fisicaCuc(c) {
   if (c.y > AGUA_Y + 8) {
     c.estado = 'ahogado'; c.vida = 0; c.vx = c.vy = 0; chapuzon(c.x, 30);
     rotulo('¡AL AGUA!', c.x, AGUA_Y - 60, { tam: 2, col: '#bfefff', vida: 80 });
+    habla(c, pick(FRASES.agua), true, AGUA_Y - 100);
     if (c === J.actual) J.acabaTurno = true;
     return;
   }
@@ -529,7 +530,7 @@ function pasoPartida() {
   switch (J.fase) {
     case 'inicio':
       if (J.pierde) { if (J.faseT === 2) aviso(J.pierde.texto); if (J.faseT > 150) { J.pierde.fin(); J.pierde = null; J.fase = 'espera'; J.faseT = 0; } break; }
-      if (J.faseT > 70 || (J.faseT > 15 && (Entrada.pulsa('fuego') || Entrada.pulsa('izq') || Entrada.pulsa('der') || Entrada.pulsa('salto') || Entrada.pulsa('armas')))) { J.fase = 'turno'; J.faseT = 0; Entrada.limpia(); }
+      if (J.faseT > 70 || (J.faseT > 15 && (Entrada.pulsa('fuego') || Entrada.pulsa('izq') || Entrada.pulsa('der') || Entrada.pulsa('salto') || Entrada.pulsa('armas')))) { J.fase = 'turno'; J.faseT = 0; Entrada.limpia(); if (Math.random() < 0.6) habla(J.actual, pick(frasesDe(J.actual))); }
       break;
     case 'turno':
       if (!J.menuArmas) J.reloj--;
@@ -567,6 +568,7 @@ function pasoPartida() {
         const m = J.muriendo;
         m.estado = 'muerto';
         explota(m.x, m.y - 20, 26, 12, { texto: pick(['¡ADIÓS!', '¡HASTA LUEGO!', '¡AGUR!', '¡ME VOY!']) });
+        habla(m, pick(FRASES.muere), true);
         J.obj.push({ tipo: 'lapida', id: m.id, x: m.x, y: m.y - 20, vx: 0, vy: -2, r: 8, fisica: true, activo: true });
         SONIDO.ko();
       }
@@ -582,6 +584,8 @@ function controles(c) {
   if (J.menuArmas) { menuArmas(eq); return; }
   // elegir un sitio con el cursor
   if (J.cursor) { cursorObjetivo(c, arma); return; }
+  // fumando se puede ir andando (el humo sale hacia donde mira)
+  if (c.chorro === 'humo') { const dir = tieneBorracho('izq') ? -1 : tieneBorracho('der') ? 1 : 0; if (dir && c.estado === 'suelo') { c.dir = dir; c.giroT = 0; anda(c, dir); } else c.andando = false; return; }
   if (c.enMoto || c.rafaga || c.chorro || c.masajeando) return;
   if (J.fase === 'turno' && Entrada.pulsa('armas') && c.estado === 'suelo' && J.carga === null) {
     J.menuArmas = true; J.diana = null; J.lista = listaArmas(c); J.selArma = Math.max(0, J.lista.findIndex(a => a.id === eq.arma)); SONIDO.menu(); return;
@@ -708,6 +712,20 @@ function espuma(c, dx, dy) {
   if (J.t % 5 === 0) chasquido(0.08, 0.08, 3000, null, null, 'bandpass');
 }
 function titulo(texto, col, tam = 5, vida = 110) { J.titulo = { texto, col, tam, vida, t: 0 }; }
+// Frases graciosas: las suyas al empezar el turno y otras al llevarse una buena, al caer al agua o al morir
+const FRASES = {
+  turno: ['¡ESTA VEZ SÍ QUE SÍ!', '¡AGARRAOS LOS MACHOS!', '¡QUE NO CUNDA EL PÁNICO!', '¡HOY ESTOY QUE LO PETO!', '¡ESTO ES PAN COMIDO!', '¡MIRAD Y APRENDED!', '¡ALLÁ VAMOS, TOMÁS!', '¡NI TU MADRE TE VA A RECONOCER!'],
+  golpe: ['¡AY, MI MADRE!', '¡ESO NO VALE!', '¡MI ESPALDA!', '¡QUE ME HAS DADO, BURRO!', '¡ME CAGO EN LA MAR!', '¡AYYY, QUE ME ESCUECE!', '¡PERO QUÉ HACES, ANIMAL!', '¡QUE TENGO UNA EDAD!', '¡ESTO LO PAGAS EN EL LOCALITO!', '¡MAMÁÁÁ!', '¡PENALTI!', '¡SE LO VOY A DECIR A TU MADRE!', '¡ME HAS DESPEINADO!', '¡HE VISTO LA LUZ!', '¡VA, HOMBRE, VA!'],
+  agua: ['¡QUE NO SÉ NADAR!', '¡ME HE DEJADO EL BAÑADOR!', '¡ESTÁ HELADAAA!', '¡GLUB, GLUB, GLUB!', '¡ME HE MOJADO EL MÓVIL!', '¡HAY TIBURONES!'],
+  muere: ['¡ADIÓS, MUNDO CRUEL!', '¡ME VOY AL LOCALITO!', '¡ESTO ES UN ROBO!', '¡VOLVERÉ!', '¡QUE ME ENTIERREN CON EL MÓVIL!', '¡DECIDLE A MI MADRE QUE LA QUIERO!', '¡PIDO REVANCHA!', '¡HA SIDO CULPA DEL VIENTO!'],
+};
+function frasesDe(c) { const p = PERSONAJES.find(p => p.id === c.id); return (p && p.frases ? p.frases : []).concat(FRASES.turno); }
+// lo dice encima de la cabeza; si ya está hablando no lo pisa (salvo que sea importante)
+function habla(c, texto, siempre = false, y) {
+  if (!c || (!siempre && (c.hablaT || 0) > J.t)) return;
+  c.hablaT = J.t + 120;
+  rotulo(texto, c.x, y ?? c.y - ALTO_CUC - 46, { tam: 1.2, col: '#fff6c8', vida: 110, sube: 0.25 });
+}
 function aviso(texto) { J.aviso = { texto, t: 90 }; SONIDO.menu(); }
 
 function cursorObjetivo(c, arma) {
@@ -1011,6 +1029,7 @@ function dibujaMarcador() {
     };
     let ayuda = ayudas[ctrl][a.tipo];
     if (J.cursor) ayuda = { teclado: 'FLECHAS MOVER · ESPACIO AQUÍ', mando: 'CRUCETA MOVER · A AQUÍ', tactil: 'CRUCETA MOVER · DISPARA AQUÍ' }[ctrl] + (a.id === 'pale' ? { teclado: ' · ENTER GIRA', mando: ' · B GIRA', tactil: ' · SALTA GIRA' }[ctrl] : '');
+    if (c.chorro === 'humo') ayuda = 'LADOS ANDA · ARRIBA Y ABAJO APUNTA EL HUMO';
     if (c.enMoto) ayuda = 'LADOS CONDUCE · ' + { teclado: 'ESPACIO O ENTER', mando: 'A O B', tactil: 'DISPARA O SALTA' }[ctrl] + ' SALTA';
     if (c.estado === 'vuela') ayuda = 'ARRIBA O SALTA SUBE · LADOS · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' LO SUELTA';
     if (a.id === 'forca' && J.diana && !J.cursor) ayuda = 'APUNTA · ' + { teclado: 'MANTÉN ESPACIO', mando: 'MANTÉN A', tactil: 'MANTÉN DISPARA' }[ctrl] + ' PARA LA FUERZA';
