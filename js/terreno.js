@@ -18,7 +18,8 @@ const ESCENARIOS = [
     capas: { borde: ['#8fbf4a', '#6e9c34'], cesped: ['#3f6e2a', '#335a22', '#4f8434'], tierra: ['#7d756c', '#918980', '#68615a'], piedra: ['#b0a89c', '#cdc6ba'], raya: '#4e4740' } },
   { id: 'jo', nombre: 'JO BAR', tema: 'desierto', cielo: ['#c76b3a', '#f2c27a'], agua: ['#24566a', '#3a8aa0'],
     capas: { borde: ['#f8e6b0', '#eed496'], cesped: ['#ead08c', '#dcbc74', '#f4dca0'], tierra: ['#d49c5c', '#e2ae6c', '#ba844c'], piedra: ['#e8c08a', '#f4d4a0'], raya: '#9a6234' }, estratos: true },
-  { id: 'cuerna', nombre: 'CUERNA', tema: 'monte', cielo: ['#5c96d6', '#c4e2f4'], agua: ['#1d5a70', '#2f8aa3'],
+  { id: 'cuerna', nombre: 'CUERNA', tema: 'monte', sinEspejo: true,   // el fondo lleva el cartel de la casa: no se puede voltear
+    cielo: ['#5c96d6', '#c4e2f4'], agua: ['#1d5a70', '#2f8aa3'],
     capas: { borde: ['#9be064', '#78c04a'], cesped: ['#4e9a3a', '#3e7e2e', '#62b04a'], tierra: ['#6a6058', '#80766c', '#524a44'], piedra: ['#9a948c', '#b8b2aa'], raya: '#3e3832' } },
 ];
 

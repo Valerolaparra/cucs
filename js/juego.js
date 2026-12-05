@@ -827,7 +827,7 @@ function dibujaFondo(esc) {
     let x0 = -((J.cam.x * Z() * 0.15) % pw); if (x0 > 0) x0 -= pw;
     g.imageSmoothingEnabled = true;
     for (let x = x0, k = Math.floor(J.cam.x * Z() * 0.15 / pw); x < PW; x += pw, k++) {
-      if (k % 2) { g.save(); g.translate(x + pw, top); g.scale(-1, 1); g.drawImage(f, 0, 0, pw + 1, ph); g.restore(); }
+      if (k % 2 && !esc.sinEspejo) { g.save(); g.translate(x + pw, top); g.scale(-1, 1); g.drawImage(f, 0, 0, pw + 1, ph); g.restore(); }
       else g.drawImage(f, x, top, pw + 1, ph);
     }
   }
