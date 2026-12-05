@@ -9,12 +9,12 @@
 
 const NUEVAS = [
   { id: 'mascleta', nombre: 'MASCLETÀ', tipo: 'deja', municion: 1, desc: 'UNA RISTRA EN EL SUELO. CADA VEZ MÁS FUERTE Y TERREMOTO FINAL.' },
-  { id: 'nitdelfoc', nombre: 'NIT DEL FOC', tipo: 'objetivo', municion: 1, desc: 'COHETES EN EL CIELO. LLUEVEN CARCASAS POR TODA LA ZONA.' },
-  { id: 'castillo', nombre: 'CASTILLO DE FUEGOS', tipo: 'objetivo', municion: 1, desc: 'SE PONE EN EL SUELO Y LE CAEN PALMERAS DE FUEGO ALREDEDOR.' },
+  { id: 'nitdelfoc', nombre: 'NIT DEL FOC', tipo: 'objetivo', municion: 1, desc: '30 COHETES, CARCASAS GORDAS Y TRACA FINAL. MEDIA PANTALLA ARRASADA.' },
+  { id: 'castillo', nombre: 'CASTILLO DE FUEGOS', tipo: 'deja', municion: 1, desc: 'LO PONES A TUS PIES Y CORRE. TIRA PALMERAS DE FUEGO ALREDEDOR.' },
   { id: 'crema', nombre: 'CREMÀ', tipo: 'deja', municion: 1, desc: 'UNA FALLA QUE ARDE: QUEMA EL SUELO Y EMPUJA A TODOS.' },
   { id: 'apisonadora', nombre: 'APISONADORA', tipo: 'deja', municion: 1, desc: 'AVANZA ALLANANDO TODO LO QUE PISA. Y A QUIEN PILLE.' },
   { id: 'bombona', nombre: 'BOMBONA DE BUTANO', tipo: 'deja', municion: 1, desc: 'SE QUEDA AHÍ. AL PRIMER GOLPE, EXPLOTA MUCHÍSIMO.' },
-  { id: 'petardobomba', nombre: 'PETARDO BOMBA', tipo: 'deja', municion: 1, desc: 'EL MÁS GORDO. TARDA 10 SEGUNDOS Y HACE UN AGUJERO ENORME.' },
+  { id: 'petardobomba', nombre: 'PETARDO BOMBA', tipo: 'deja', municion: 1, desc: 'UN SUPER MASCLET ROJO. TARDA 10 SEGUNDOS Y HACE UN AGUJERO ENORME.' },
   { id: 'taladro', nombre: 'TALADRO', tipo: 'apunta', municion: 2, desc: 'CAVA UN TÚNEL HACIA DONDE APUNTAS.' },
   { id: 'escalera', nombre: 'ESCALERA', tipo: 'usa', municion: 2, desc: 'PONE UNOS ESCALONES DELANTE. NO GASTA EL TURNO.' },
   { id: 'paraguas', nombre: 'PARAGUAS', tipo: 'usa', municion: 2, desc: 'CAES FLOTANDO Y NO TE HACES DAÑO. TAMBIÉN EN EL AIRE.' },
@@ -24,8 +24,15 @@ const NUEVAS = [
   { id: 'dron', nombre: 'DRON', tipo: 'usa', municion: 1, desc: 'LO LLEVAS CON LAS FLECHAS. DISPARA PARA SOLTAR LA BOMBA.' },
   { id: 'muelle', nombre: 'MUELLE', tipo: 'usa', municion: 2, desc: 'TE LANZA MUY ALTO. CAES SIN HACERTE DAÑO.' },
 ];
+NUEVAS.push(
+  { id: 'caloret', nombre: 'EL CALORET', tipo: 'objetivo', municion: 0, super: true, desc: 'RITA GIGANTE, BORRACHA, TIRANDO DE 20 A 30 TROS DE BAC.' },
+  { id: 'dana', nombre: 'LA DANA', tipo: 'accion', municion: 0, super: true, desc: 'UN TSUNAMI CRUZA EL MAPA Y EL AGUA SUBE PARA SIEMPRE.' },
+);
 for (const a of NUEVAS) { ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG[a.id] = { t: 26 }; }
+ICONO_DE.caloret = 'rita';
+SPEC_IMG.rita = { t: 26 };
 SPEC_IMG.taladro = { t: 30 };
+SPEC_IMG.petardobomba = { t: 50, rot: -0.71 };   // un masclet rojo y más gordo
 LANZADOS.add('forca'); LANZADOS.add('carcasa'); LANZADOS.add('bombita');
 
 // el primer punto de suelo cerca de (x, y): sube si está dentro de la tierra y baja si está en el aire
@@ -49,6 +56,21 @@ function estallido(x, y, n, col) {
 }
 
 Object.assign(ESP, {
+  // ---- superdestructivas
+  caloret(c, k) {
+    const dir = c.dir, n = 20 + Math.floor(Math.random() * 11);
+    J.obj.push({ tipo: 'rita', fondo: true, dir, x: clamp(k.x - dir * 650, -100, MW + 100), fin: clamp(k.x + dir * 650, -100, MW + 100), n, tirados: 0, t: 0, activo: true, camara: true });
+    rotulo('¡QUÉ CALORET!', c.x, c.y - ALTO_CUC - 30, { tam: 2, grad: DEGRADADO.fuego, vida: 90 });
+    tono(110, 70, 1, 'sawtooth', 0.08);
+    return 'retirada';
+  },
+  dana(c) {
+    const d = c.dir;
+    J.obj.push({ tipo: 'dana', d, x: d > 0 ? -250 : MW + 250, y: AGUA_Y - 200, t: 0, base: AGUA_Y, activo: true, camara: true });
+    rotulo('¡QUE VIENE LA DANA!', c.x, c.y - ALTO_CUC - 30, { tam: 2, col: '#8fd8f0', vida: 90 });
+    tono(60, 40, 2, 'sawtooth', 0.12);
+    return 'retirada';
+  },
   // ---- destructivas
   mascleta(c) {
     const pts = []; let x = c.x + c.dir * 22, y = c.y;
@@ -64,11 +86,10 @@ Object.assign(ESP, {
     SONIDO.especial();
     return 'retirada';
   },
-  castillo(c, k) {
-    const ys = sueloCerca(k.x, k.y, 40, 200);
-    if (ys === null) { aviso('TIENE QUE IR EN EL SUELO'); return null; }
-    J.obj.push({ tipo: 'castillo', x: k.x, y: ys, t: 0, activo: true, camara: true, tiros: 0 });
-    tono(300, 200, 0.12, 'square', 0.08);
+  castillo(c) {   // se deja a los pies, como el masclet, y espera un poco antes de empezar
+    const x = c.x + c.dir * 16, ys = sueloCerca(x, c.y - 4, 40, 200) ?? c.y;
+    J.obj.push({ tipo: 'castillo', x, y: ys, t: -90, activo: true, camara: true, tiros: 0 });
+    c.accion = { pose: 'punyo0', t: 14 }; tono(300, 200, 0.12, 'square', 0.08);
     return 'retirada';
   },
   crema(c) {
@@ -208,30 +229,40 @@ Object.assign(OBJETOS, {
       if (o.t < o.mecha) { const s = Math.ceil((o.mecha - o.t) / 60), [x, y] = aPantalla(o.pts[0][0], o.pts[0][1] - 30); txt(String(s), x, y, { tam: 1.5, col: s <= 1 ? '#ff5050' : '#ffffff', alinea: 'centro' }); }
     },
   },
-  nit: {   // 9 cohetes que suben desde abajo, estallan en el cielo y sueltan carcasas
+  nit: {   // 30 cohetes por toda la zona, cada uno suelta carcasas; algunos son carcasas gordas, y al final la traca de truenos
     paso(o) {
       o.t++;
-      if (o.salidos < 9 && o.t % 18 === 1) {
-        const x = o.cx + rnd(-300, 300), by = Math.max(60, o.cy - rnd(260, 380));
-        J.obj.push({ tipo: 'cohetefoc', x, y: Math.min(AGUA_Y, by + 520), by, t: 0, col: pick(FUEGOS), activo: true });
-        o.salidos++; tono(300, 900, 0.3, 'sawtooth', 0.04);
+      if (o.salidos < 30 && o.t % 6 === 1) {
+        const gorda = o.salidos % 5 === 4, x = o.cx + rnd(-480, 480), by = Math.max(50, o.cy - rnd(280, 440));
+        J.obj.push({ tipo: 'cohetefoc', x, y: Math.min(AGUA_Y, by + 560), by, t: 0, col: pick(FUEGOS), gorda, activo: true });
+        o.salidos++; tono(rnd(250, 400), 1000, 0.3, 'sawtooth', 0.035);
       }
       o.x = o.cx; o.y = o.cy - 200;
-      if (o.salidos >= 9 && o.t > 9 * 18 + 60) { o.muerto = true; }
+      J.foco = { x: o.x, y: o.y, t: J.t };
+      // la traca final: truenos seguidos en el suelo de la zona
+      const fin = 30 * 6 + 120;
+      if (o.t > fin && o.t <= fin + 60 && o.t % 6 === 0) {
+        const x = o.cx + rnd(-400, 400), y = Terreno.sueloBajo(x, 0);
+        if (y < AGUA_Y) explota(x, y, 30, 18, { texto: pick(['¡PUM!', '¡BUM!', '¡TRO!']), empuje: 0.7 });
+        J.temblor = Math.max(J.temblor, 12);
+      }
+      if (o.t > fin + 70) o.muerto = true;
     },
-    dibuja() {},
+    dibuja(o) { if (o.t % 40 < 3 && o.salidos < 30) { g.fillStyle = 'rgba(255,240,220,.08)'; g.fillRect(0, 0, PW, PH); } },
   },
   cohetefoc: {
     paso(o) {
-      o.t++; o.y -= 7; o.x += J.viento * 0.4;
+      o.t++; o.y -= 8; o.x += J.viento * 0.4;
       particula({ tipo: 'chispa', x: o.x, y: o.y + 4, vx: rnd(-0.4, 0.4), vy: rnd(0.5, 1.5), r: 1.2, vida: 14, col: '#ffd23f' });
       if (o.y <= o.by) {
-        estallido(o.x, o.y, 40, o.col);
-        for (let k = 0; k < 4; k++) J.obj.push({ tipo: 'carcasa', x: o.x, y: o.y, vx: rnd(-2.4, 2.4), vy: rnd(-2.5, 0.5), t: 0, col: o.col, activo: true, r: 3 });
+        estallido(o.x, o.y, o.gorda ? 90 : 50, o.gorda ? null : o.col);
+        J.temblor = Math.max(J.temblor, o.gorda ? 10 : 4);
+        if (o.gorda) J.obj.push({ tipo: 'carcasa', x: o.x, y: o.y, vx: rnd(-0.5, 0.5), vy: 0, t: 0, col: '#ffffff', gorda: true, activo: true, r: 5 });
+        else for (let k = 0; k < 6; k++) J.obj.push({ tipo: 'carcasa', x: o.x, y: o.y, vx: rnd(-2.8, 2.8), vy: rnd(-2.5, 0.5), t: 0, col: o.col, activo: true, r: 3 });
         o.muerto = true;
       }
     },
-    dibuja(o) { enMundo(o.x, o.y, () => { RR(-1.5, -6, 3, 9, '#1a0f1f'); RR(-1, -5.5, 2, 8, o.col); RR(-0.5, 3, 1, 6, '#c8a060'); }); },
+    dibuja(o) { enMundo(o.x, o.y, () => { const k = o.gorda ? 1.6 : 1; RR(-1.5 * k, -6 * k, 3 * k, 9 * k, '#1a0f1f'); RR(-1 * k, -5.5 * k, 2 * k, 8 * k, o.col); RR(-0.5, 3 * k, 1, 6 * k, '#c8a060'); }); },
   },
   carcasa: {   // brasa que cae y explota al tocar algo
     paso(o) {
@@ -240,12 +271,16 @@ Object.assign(OBJETOS, {
       for (let i = 0; i < pasos; i++) {
         o.x += o.vx / pasos; o.y += o.vy / pasos;
         if (o.y > AGUA_Y) { chapuzon(o.x, 4); o.muerto = true; return; }
-        if (Terreno.solido(o.x, o.y) || cucEn(o.x, o.y, 2)) { explota(o.x, o.y, 17, 11, { texto: pick(['¡PAF!', '¡CRAC!', false]), empuje: 0.5 }); o.muerto = true; return; }
+        if (Terreno.solido(o.x, o.y) || cucEn(o.x, o.y, 2)) {
+          if (o.gorda) explota(o.x, o.y, 58, 42, { texto: '¡CARCASA!' });
+          else explota(o.x, o.y, 21, 13, { texto: pick(['¡PAF!', '¡CRAC!', false]), empuje: 0.6 });
+          o.muerto = true; return;
+        }
       }
       if (o.x < -200 || o.x > MW + 200) o.muerto = true;
       if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x, y: o.y, vx: rnd(-0.3, 0.3), vy: rnd(-0.3, 0.3), r: 1, vida: 16, col: o.col });
     },
-    dibuja(o) { const [x, y] = aPantalla(o.x, o.y); g.fillStyle = o.col; g.beginPath(); g.arc(x, y, 2.6 * Z(), 0, 7); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x, y, 1.2 * Z(), 0, 7); g.fill(); },
+    dibuja(o) { const [x, y] = aPantalla(o.x, o.y); g.fillStyle = o.col; g.beginPath(); g.arc(x, y, (o.gorda ? 6 : 2.6) * Z(), 0, 7); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x, y, 1.2 * Z(), 0, 7); g.fill(); },
   },
   castillo: {   // tira palmeras hacia arriba y le caen alrededor; al final, la traca final
     paso(o) {
@@ -254,10 +289,12 @@ Object.assign(OBJETOS, {
         J.obj.push({ tipo: 'palmera', x: o.x + rnd(-4, 4), y: o.y - 20, vx: rnd(-0.5, 0.5), vy: -7.5, t: 0, col: pick(FUEGOS), activo: true });
         o.tiros++; tono(250, 1000, 0.25, 'sawtooth', 0.05); chasquido(0.1, 0.2, 2000);
       }
-      if (o.t % 3 === 0) particula({ tipo: 'chispa', x: o.x + rnd(-8, 8), y: o.y - 22, vx: rnd(-1, 1), vy: rnd(-3, -1), g: 0.08, r: 1.2, vida: 20, col: pick(FUEGOS) });
+      if (o.t >= 0 && o.t % 3 === 0) particula({ tipo: 'chispa', x: o.x + rnd(-8, 8), y: o.y - 22, vx: rnd(-1, 1), vy: rnd(-3, -1), g: 0.08, r: 1.2, vida: 20, col: pick(FUEGOS) });
       if (o.t > 20 + 8 * 22 + 70) { explota(o.x, o.y - 10, 44, 32, { texto: '¡TRACA FINAL!' }); o.muerto = true; }
     },
-    dibuja(o) { if (!enMundoImg('castillo', o.x, o.y - 14, 30)) enMundo(o.x, o.y, () => { RR(-12, -22, 24, 22, '#1a0f1f'); RR(-11, -21, 22, 20, '#c0302a'); }); },
+    dibuja(o) { if (!enMundoImg('castillo', o.x, o.y - 14, 30)) enMundo(o.x, o.y, () => { RR(-12, -22, 24, 22, '#1a0f1f'); RR(-11, -21, 22, 20, '#c0302a'); });
+      if (o.t < 0) { const [x, y] = aPantalla(o.x, o.y - 40); txt(String(Math.ceil(-o.t / 60)), x, y, { tam: 1.5, col: '#ffffff', alinea: 'centro' }); }
+    },
   },
   palmera: {
     paso(o) {
@@ -288,7 +325,7 @@ Object.assign(OBJETOS, {
     dibuja(o) {
       const t = o.t - o.mecha, p = t < 0 ? 0 : Math.min(1, t / 150);
       g.globalAlpha = 1 - p * 0.8;
-      if (!enMundoImg('crema', o.x, o.y - 22 + o.r, 50)) enMundo(o.x, o.y + o.r, () => { RR(-10, -46, 20, 46, '#f0d0a0'); RR(-8, -58, 16, 14, '#eeb088'); });
+      if (!enMundoImg('crema', o.x, o.y - 30 + o.r, 62)) enMundo(o.x, o.y + o.r, () => { RR(-10, -46, 20, 46, '#f0d0a0'); RR(-8, -58, 16, 14, '#eeb088'); });
       g.globalAlpha = 1;
       if (t < 0) { const s = Math.ceil(-t / 60), [x, y] = aPantalla(o.x, o.y - 62); txt(String(s), x, y, { tam: 1.5, col: s <= 1 ? '#ff5050' : '#ffffff', alinea: 'centro' }); }
     },
@@ -315,7 +352,8 @@ Object.assign(OBJETOS, {
       for (const b of J.obj) if (b.tipo === 'bombona' && Math.abs(b.x - o.x) < 34 && Math.abs(b.y - o.y) < 40) OBJETOS.bombona.explosion(b);
     },
     dibuja(o) {
-      if (!enMundoImg('apisonadora', o.x, o.y - 38, 92, 0)) enMundo(o.x, o.y, () => { RR(-30, -50, 60, 34, '#ffd23f'); elipse(18, -14, 14, 14, '#555'); elipse(-18, -12, 12, 12, '#333'); }, 0, o.dir);
+      if (imagenArma('apisonadora')) { enMundo(o.x, o.y, () => pintaImg('apisonadora', 92, true), 0, -o.dir); return; }
+      enMundo(o.x, o.y, () => { RR(-30, -50, 60, 34, '#ffd23f'); elipse(18, -14, 14, 14, '#555'); elipse(-18, -12, 12, 12, '#333'); }, 0, o.dir);
     },
   },
   bombona: {
@@ -343,13 +381,13 @@ Object.assign(OBJETOS, {
     paso(o) {
       o.t++; fisicaObjeto(o, 0.25);
       if (o.y > AGUA_Y) { chapuzon(o.x, 14); o.muerto = true; return; }
-      if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x + 2, y: o.y - 16, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1.2, vida: rnd(8, 16), g: 0.05 });
+      if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x - 24, y: o.y + o.r - 8, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1.4, vida: rnd(8, 16), g: 0.05 });
       if (o.t % (o.mecha - o.t < 120 ? 10 : 30) === 0) chasquido(0.08, 0.08, 5000, null, null, 'highpass');
       if (o.t >= o.mecha) { explota(o.x, o.y - 6, 112, 90, { texto: '¡PETARDAZO!' }); J.temblor = Math.max(J.temblor, 28); o.muerto = true; }
     },
     dibuja(o) {
-      if (!enMundoImg('petardobomba', o.x, o.y - 14 + o.r, 32)) enMundo(o.x, o.y + o.r, () => { RR(-8, -26, 16, 26, '#1a0f1f'); RR(-7, -25, 14, 24, '#c0302a'); });
-      const s = Math.ceil((o.mecha - o.t) / 60), [x, y] = aPantalla(o.x, o.y - 44);
+      dibujaArma('petardobomba', o.x, o.y + o.r - 6, 0, 1);
+      const s = Math.ceil((o.mecha - o.t) / 60), [x, y] = aPantalla(o.x, o.y - 50);
       txt(String(s), x, y, { tam: 1.5, col: s <= 3 ? '#ff5050' : '#ffffff', alinea: 'centro' });
     },
   },
@@ -424,6 +462,85 @@ Object.assign(OBJETOS, {
   },
 });
 
+Object.assign(OBJETOS, {
+  rita: {   // gigante detrás del escenario, tambaleándose y tirando tros de bac
+    ALTO: 820,
+    pos(o) { return { x: o.x + Math.sin(o.t / 23) * 30, y: AGUA_Y + 90 - Math.abs(Math.sin(o.t / 11)) * 14, ang: Math.sin(o.t / 37) * 0.13 + Math.sin(o.t / 9) * 0.04 }; },
+    mano(o, cual) {   // las manos en alto del dibujo (en fracción del dibujo), giradas con el tambaleo
+      const p = this.pos(o), H = this.ALTO, W = H * 326 / 480, fx = (cual ? 0.86 : 0.13) - 0.5, fy = -0.93;
+      const lx = fx * W, ly = fy * H, ca = Math.cos(p.ang), sa = Math.sin(p.ang);
+      return [p.x + lx * ca - ly * sa, p.y + lx * sa + ly * ca];
+    },
+    paso(o) {
+      o.t++;
+      const quedan = o.n - o.tirados, lejos = (o.fin - o.x) * o.dir;
+      if (lejos > 0) o.x += o.dir * 1.9;
+      o.hx = o.x; o.hy = AGUA_Y - 330; J.foco = { x: o.hx, y: o.hy, t: J.t };
+      if (o.t % 9 === 0) tono(70 + rnd(0, 20), 60, 0.15, 'sine', 0.06);   // pasos de gigante
+      if (o.t % 9 === 0) J.temblor = Math.max(J.temblor, 2);
+      if (o.t % 120 === 30) rotulo(pick(['¡HIP!', '¡QUÉ CALORET!', '¡AMOOOS!', '¡CALORET, CALORET!']), o.x, AGUA_Y - this.ALTO - 20, { tam: 2, col: '#ffe070', vida: 70, sube: 0.3 });
+      // va tirando hasta acabar, repartidos por el camino
+      const cada = Math.max(8, Math.floor(1300 / 1.9 / o.n));
+      if (quedan > 0 && o.t > 40 && o.t % cada === 0) {
+        const [hx, hy] = this.mano(o, o.tirados % 2);
+        J.obj.push({ tipo: 'trodebac', x: hx, y: hy, vx: rnd(-4.5, 4.5), vy: rnd(-4, 0.5), t: 0, activo: true, r: 3, giro: rnd(-0.4, 0.4), rot: 0, dueño: null });
+        o.tirados++; SONIDO.aire();
+      }
+      if (quedan <= 0 && o.t > 40) { o.sale = (o.sale || 0) + 1; o.x += o.dir * 3; if (o.sale > 160) o.muerto = true; }
+    },
+    dibuja() {},
+    dibujaFondo(o) {
+      const p = this.pos(o), im = imagenArma('rita');
+      if (!im) return;
+      const [sx, sy] = aPantalla(p.x, p.y), z = Z(), H = this.ALTO * z, W = H * im.naturalWidth / im.naturalHeight;
+      g.save(); g.translate(sx, sy); g.rotate(p.ang); g.globalAlpha = Math.min(1, o.t / 30, o.sale ? 1 - o.sale / 160 : 1);
+      g.imageSmoothingEnabled = false; g.drawImage(im, -W / 2, -H, W, H); g.restore(); g.globalAlpha = 1;
+    },
+  },
+  dana: {   // la ola cruza el mapa arrastrándolo todo y el mar sube para siempre
+    H: 480, SUBE: 300,
+    paso(o) {
+      o.t++; o.x += o.d * 5.5;
+      const recorrido = clamp(((o.x - (o.d > 0 ? -250 : MW + 250)) * o.d) / (MW + 500), 0, 1);
+      AGUA_Y = o.base - this.SUBE * recorrido;
+      o.y = AGUA_Y - 200; J.foco = { x: o.x, y: o.y, t: J.t };
+      J.temblor = Math.max(J.temblor, 3);
+      if (o.t % 5 === 0) tono(rnd(50, 80), 40, 0.3, 'sawtooth', 0.05);
+      if (o.t % 3 === 0) chasquido(0.2, 0.12, 600);
+      // arrastra a los que pilla y se come el terreno que golpea
+      const top = AGUA_Y - this.H;
+      for (const c of J.cucs) if (vivo(c) && !c.enviado && (c.x - o.x) * o.d > -200 && (c.x - o.x) * o.d < 15 && c.y > top) {
+        if (!c.danaT) { c.danaT = true; daña(c, 20); rotulo('¡GLUGLUGLU!', c.x, c.y - ALTO_CUC - 20, { col: '#8fd8f0', tam: 1.5, vida: 50 }); }
+        if (c.cuerda) c.cuerda = null;
+        c.estado = 'volando'; c.vx = o.d * 5.8; c.vy = Math.min(c.vy, -1.6); c.y -= 1; c.giro = 0.1 * o.d;
+      }
+      for (const b of J.obj) if (b !== o && (b.x - o.x) * o.d > -200 && (b.x - o.x) * o.d < 15 && b.y > top && b.x !== undefined) {
+        if (b.tipo === 'bombona') OBJETOS.bombona.explosion(b);
+        else if (b.fisica || b.tipo === 'mierda' || b.tipo === 'sushi' || b.tipo === 'lapida') { b.x += o.d * 5.5; b.suelo = false; b.vy = Math.min(b.vy || 0, -1); }
+      }
+      if (o.t % 2 === 0) { const x = o.x + o.d * 6, y = AGUA_Y - rnd(0, this.H); if (Terreno.solido(x, y)) Terreno.agujero(x, y, rnd(10, 18), false); }
+      for (let i = 0; i < 3; i++) particula({ tipo: 'gota', x: o.x + rnd(-20, 10) * o.d, y: top + rnd(-10, 30), vx: o.d * rnd(2, 6), vy: rnd(-4, -1), g: G, r: rnd(1.5, 3), vida: 40, col: pick(['#ffffff', '#bfefff', '#8fd8f0']) });
+      if ((o.d > 0 && o.x > MW + 300) || (o.d < 0 && o.x < -300)) { AGUA_Y = o.base - this.SUBE; J.cucs.forEach(c => { c.danaT = false; }); o.muerto = true; }
+    },
+    dibuja(o) {
+      const z = Z(), H = this.H, [fx] = aPantalla(o.x, 0), [, wy] = aPantalla(0, AGUA_Y), [, ty] = aPantalla(0, AGUA_Y - H), L = 700 * z, d = o.d;
+      // el cuerpo de la ola: sube desde atrás hasta la cresta, que se curva hacia delante
+      g.save();
+      const gr = g.createLinearGradient(0, ty, 0, wy); gr.addColorStop(0, 'rgba(70,150,220,.92)'); gr.addColorStop(1, 'rgba(20,70,140,.92)');
+      g.fillStyle = gr; g.beginPath(); g.moveTo(fx - d * L, wy + 4);
+      for (let k = 0; k <= 20; k++) { const s = k / 20, x = fx - d * L * (1 - s), y = wy - (wy - ty) * Math.pow(s, 1.6) + Math.sin(J.t / 6 + k) * 3 * z; g.lineTo(x, y); }
+      g.quadraticCurveTo(fx + d * 60 * z, ty - 20 * z, fx + d * 70 * z, ty + 50 * z);
+      g.quadraticCurveTo(fx + d * 20 * z, ty + 40 * z, fx + d * 10 * z, ty + 90 * z);
+      g.lineTo(fx + d * 30 * z, wy + 4); g.closePath(); g.fill();
+      // espuma en la cresta
+      g.fillStyle = 'rgba(245,252,255,.95)';
+      for (let k = 0; k < 14; k++) { const s = 0.75 + k / 56, x = fx - d * L * (1 - s), y = wy - (wy - ty) * Math.pow(s, 1.6); g.beginPath(); g.arc(x, y, (4 + (k % 3) * 2) * z, 0, 7); g.fill(); }
+      g.beginPath(); g.arc(fx + d * 66 * z, ty + 46 * z, 8 * z, 0, 7); g.fill();
+      g.restore();
+    },
+  },
+});
+
 // El dron necesita su propia fase: mientras vuela, el turno no corre
 // (se reutiliza la fase 'control' del carro: ver pasoPartida)
 
@@ -437,6 +554,7 @@ const GRUPOS = [
   { nombre: 'CUERPO A CUERPO', ids: ['punyo', 'patada', 'rusco', 'hidromiel', 'humareda'] },
   { nombre: 'MOVERSE', ids: ['cuerda', 'extintor', 'alcantarilla', 'wallapop', 'muelle', 'patinete', 'paraguas'] },
   { nombre: 'CONSTRUIR Y CAVAR', ids: ['pale', 'ladrillos', 'escalera', 'martillo', 'taladro'] },
+  { nombre: 'SUPERDESTRUCTIVAS', ids: ['caloret', 'dana'] },
   { nombre: 'ESPECIALES', ids: [] },
   { nombre: 'TURNO', ids: ['pasar', 'toalla'] },
 ];

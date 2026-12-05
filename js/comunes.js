@@ -45,7 +45,6 @@ Object.assign(ESP, {
     c.chorro = true;
     J.obj.push({ tipo: 'chorro', clase: 'humo', cuc: c, t: 0, gotas: [], daño: new Map(), activo: true });
     if (c.angulo > 20 || c.angulo < -70) c.angulo = -10;
-    rotulo('¡FFFFFF!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#e0e0e0', vida: 60 });
     return 'sigue';
   },
   moco(c, f, hx, hy, dx, dy) {
@@ -229,8 +228,15 @@ Object.assign(OBJETOS, {
   chorro: {
     paso(o) {
       const c = o.cuc, meada = o.clase === 'meada'; o.t++;
-      const vale = vivo(c) && o.t < 300 && J.fase === 'turno';
-      if (vale) {
+      // la humareda: primero se pone el porro en la boca y le da una calada larga; luego echa el humo
+      const CALADA = meada ? 0 : 75;
+      const vale = vivo(c) && o.t < 300 + CALADA && J.fase === 'turno';
+      if (vale && o.t <= CALADA) {
+        if (o.t === 1) rotulo('UNA CALADITA...', c.x, c.y - ALTO_CUC - 26, { col: '#ffb070', vida: 70 });
+        if (o.t % 6 === 0) chasquido(0.12, 0.03, 900);
+        if (o.t === CALADA) { tono(180, 90, 0.4, 'sine', 0.06); rotulo('¡FFFFFF!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#e0e0e0', vida: 60 }); }
+        o.calada = o.t / CALADA;
+      } else if (vale) {
         if (Entrada.tiene('arr')) c.angulo = Math.max(-80, c.angulo - 1.1);
         if (Entrada.tiene('aba')) c.angulo = Math.min(45, c.angulo + 1.1);
         if (Entrada.pulsa('izq')) c.dir = -1; if (Entrada.pulsa('der')) c.dir = 1;
@@ -278,9 +284,13 @@ Object.assign(OBJETOS, {
           if (!enMundoImg('humo', p.x, p.y, p.r * 2.2, p.t / 50)) { const [x, y] = aPantalla(p.x, p.y); g.fillStyle = '#dcdce4'; g.beginPath(); g.arc(x, y, p.r * z, 0, 7); g.fill(); }
         }
         g.globalAlpha = 1;
-        // el porro en la boca
+        // el porro en la boca (mientras da la calada, la punta se pone al rojo)
         const c = o.cuc;
-        if (c.chorro && imagenArma('porro')) { const [bx, by] = bocaDe(c), [x, y] = aPantalla(bx, by); g.save(); g.translate(x, y); g.scale(c.dir * z, z); g.rotate(0.15); g.translate(6, 0); pintaImg('porro', 14); g.restore(); }
+        if (c.chorro && imagenArma('porro')) {
+          const [bx, by] = bocaDe(c), [x, y] = aPantalla(bx, by); g.save(); g.translate(x, y); g.scale(c.dir * z, z); g.rotate(0.15); g.translate(6, 0); pintaImg('porro', 14);
+          if (o.calada !== undefined && o.calada < 1) { const k = 0.5 + 0.5 * Math.sin(o.t / 3); g.fillStyle = `rgba(255,${90 + 80 * k},40,${0.6 + 0.4 * o.calada})`; g.beginPath(); g.arc(7, 0, 1.6 + 1.4 * o.calada * k, 0, 7); g.fill(); }
+          g.restore();
+        }
         else if (c.chorro) { const [bx, by] = bocaDe(c), [x, y] = aPantalla(bx, by); g.save(); g.translate(x, y); g.scale(c.dir * z, z); g.fillStyle = '#f4f0e6'; g.fillRect(-1, -1, 9, 2.4); g.fillStyle = '#ff6a20'; g.fillRect(7.5, -1, 2, 2.4); g.restore(); }
       }
     },

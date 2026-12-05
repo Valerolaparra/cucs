@@ -6,7 +6,7 @@
 // =====================================================================
 
 const MW = 2800, MH = 1400;          // tamaño del mundo en unidades (1 unidad = 1 píxel de la isla)
-const AGUA_Y = MH - 120;             // nivel del agua
+let AGUA_Y = MH - 120;               // nivel del agua
 
 const ESCENARIOS = [
   // tema: ciudad, parque, desierto o monte (decide el suelo y los objetos que salen)

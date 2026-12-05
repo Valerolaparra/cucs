@@ -5,7 +5,7 @@
 //  (invisible, bailando, pantallazo azul...).
 // =====================================================================
 
-const HAMBURGUESA = 240;   // ancho en el mundo
+const HAMBURGUESA = 120;   // ancho en el mundo
 const FAROLA = 190;        // alto de la farola de Poti
 const BALON = 44;          // diámetro del balón de Dani
 const ESPECIALES = [
@@ -14,12 +14,12 @@ const ESPECIALES = [
   { id: 'ascensor', de: 'moya', nombre: 'ASCENSOR AVERIADO', tipo: 'objetivo', desc: 'CAE UN ASCENSOR DEL CIELO. CLONC.' },
   { id: 'chut', de: 'dani', nombre: 'CHUT', tipo: 'apunta', desc: 'UN BALONAZO QUE MANDA LEJOS.' },
   { id: 'grua', de: 'negro', nombre: 'GRÚA', tipo: 'objetivo', desc: 'COGE A UNO Y LO SUELTA DONDE QUIERAS.' },
-  { id: 'piara', de: 'cerdo', nombre: 'PIARA', tipo: 'deja', desc: 'TRES CERDOS QUE CORREN Y EXPLOTAN.' },
+  { id: 'piara', de: 'cerdo', nombre: 'PIARA', tipo: 'deja', desc: 'TRES CERDOS. DISPARA PARA REVENTARLOS UNO A UNO.' },
   { id: 'pintura', de: 'miquel', nombre: 'MANO DE PINTURA', tipo: 'objetivo', desc: 'PINTA SUELO NUEVO. NO GASTA EL TURNO.' },
   { id: 'masaje', de: 'silver', nombre: 'MASAJE', tipo: 'objetivo', desc: 'CURA 40 A UNO DE TU EQUIPO.' },
   { id: 'alarma', de: 'heman', nombre: 'ALARMA DE INCENDIO', tipo: 'accion', desc: 'TODOS LOS RIVALES SALTAN DEL SUSTO.' },
   { id: 'pantallazo', de: 'jaume', nombre: 'PANTALLAZO AZUL', tipo: 'accion', desc: 'EL SIGUIENTE EQUIPO PIERDE EL TURNO.' },
-  { id: 'cerveza', de: 'pirul', nombre: 'BOTE DE CERVEZA', tipo: 'carga', desc: 'AGITADO. REVIENTA Y SUELTA MÁS BOTES.' },
+  { id: 'cerveza', de: 'pirul', nombre: 'BOTE DE CERVEZA', tipo: 'carga', desc: 'AGITADO. REVIENTA CUANDO TÚ DIGAS Y SUELTA MÁS BOTES.' },
   { id: 'cubitos', de: 'prosikito', nombre: 'CUBITOS DE HIELO', tipo: 'apunta', desc: 'DIEZ CUBITOS SEGUIDOS. CADA UNO QUITA 10.' },
   { id: 'desaparece', de: 'salva', nombre: 'DESAPARECE', tipo: 'usa', desc: 'INVISIBLE E INTOCABLE HASTA SU TURNO.' },
   { id: 'perreo', de: 'concu', nombre: 'PERREO', tipo: 'accion', desc: 'LOS DE CERCA BAILAN Y PIERDEN EL TURNO.' },
@@ -169,7 +169,7 @@ const ESP = {
   },
   cerveza(c, f, hx, hy, dx, dy) {
     const v = 3 + f * 14;
-    J.obj.push({ tipo: 'cerveza', x: hx, y: hy, vx: dx * v, vy: dy * v, r: 4, fisica: true, t: 0, activo: true, camara: true, rot: 0, dueño: c });
+    J.obj.push({ tipo: 'cerveza', x: hx, y: hy, vx: dx * v, vy: dy * v, r: 4, fisica: true, t: 0, activo: true, camara: true, rot: 0, dueño: c, mecha: Math.round(mechaDe(c.eq, 'cerveza') * 60 * LENTO) });
     SONIDO.aire(); chasquido(0.2, 0.15, 3000, null, null, 'highpass');
     return 'retirada';
   },
@@ -427,7 +427,10 @@ Object.assign(OBJETOS, {
       o.t++;
       if (o.y > AGUA_Y) { chapuzon(o.x, 12); o.muerto = true; return; }
       const choca = J.cucs.find(c => c !== o.dueño && vivo(c) && !c.invisible && Math.abs(c.x - o.x) < 16 && c.y - ALTO_CUC < o.y && c.y + 6 > o.y);
-      if (choca || o.t > 330) { explota(o.x, o.y - 4, 36, 27, { texto: pick(['¡OINK!', '¡OINK OINK!', '¡GRUÑÑ!']) }); for (let i = 0; i < 10; i++) particula({ tipo: 'tierra', x: o.x, y: o.y, vx: rnd(-4, 4), vy: rnd(-6, -2), g: G, r: rnd(1.5, 2.5), col: pick(['#ffb0c0', '#ff8aa8']), vida: 60 }); o.muerto = true; return; }
+      // cada vez que se pulsa disparar, explota el siguiente cerdo en el orden en que salieron
+      const mando = o.t > 15 && J.cerdoT !== J.t && Entrada.pulsa('fuego') && J.obj.find(p => p.tipo === 'cerdo' && !p.muerto && p.t > 15) === o;
+      if (mando) J.cerdoT = J.t;
+      if (choca || mando || o.t > 330) { explota(o.x, o.y - 4, 36, 27, { texto: pick(['¡OINK!', '¡OINK OINK!', '¡GRUÑÑ!']) }); for (let i = 0; i < 10; i++) particula({ tipo: 'tierra', x: o.x, y: o.y, vx: rnd(-4, 4), vy: rnd(-6, -2), g: G, r: rnd(1.5, 2.5), col: pick(['#ffb0c0', '#ff8aa8']), vida: 60 }); o.muerto = true; return; }
       if (o.suelo) {
         if (andaObjeto(o, 1.7)) o.salta = 0;
         else if (o.salta < 2) { o.vy = -4.8; o.vx = o.dir * 1.8; o.suelo = false; o.salta++; o.y -= 2; }
@@ -445,7 +448,7 @@ Object.assign(OBJETOS, {
       if (o.y > AGUA_Y) { chapuzon(o.x, 10); o.muerto = true; return; }
       if (o.t % 3 === 0) particula({ tipo: 'gota', x: o.x, y: o.y - 3, vx: rnd(-0.6, 0.6), vy: rnd(-1.5, -0.4), g: 0.05, r: rnd(1, 2), vida: 25, col: pick(['#fffbe8', '#ffe9a0']) });
       if (o.t % 30 === 0) chasquido(0.05, 0.08, 4000, null, null, 'highpass');
-      if (o.t >= 150) {
+      if (o.t >= (o.mecha || 150)) {
         explota(o.x, o.y - 3, 42, 42, { texto: '¡GLUP!' });
         for (let k = 0; k < 5; k++) J.obj.push({ tipo: 'botecito', x: o.x, y: o.y - 6, vx: rnd(-3.6, 3.6), vy: rnd(-7.5, -4), t: 0, rot: 0, activo: true });
         for (let i = 0; i < 20; i++) particula({ tipo: 'gota', x: o.x, y: o.y, vx: rnd(-3, 3), vy: rnd(-5, -1), g: G, r: rnd(1.5, 3), vida: 50, col: pick(['#fffbe8', '#ffd84a', '#ffe9a0']) });
@@ -454,7 +457,7 @@ Object.assign(OBJETOS, {
     },
     dibuja(o) {
       dibujaArma('cerveza', o.x, o.y, o.rot);
-      const s = Math.ceil((150 - o.t) / 60), [x, y] = aPantalla(o.x, o.y - 24);
+      const s = Math.ceil(((o.mecha || 150) - o.t) / (60 * LENTO)), [x, y] = aPantalla(o.x, o.y - 24);
       txt(String(s), x, y - 4 * U, { tam: 1.2, col: s <= 1 ? '#ff5050' : '#ffffff', alinea: 'centro' });
     },
   },
@@ -472,10 +475,10 @@ Object.assign(OBJETOS, {
       // se puede seguir apuntando mientras dispara
       if (Entrada.tiene('arr')) c.angulo = Math.max(-88, c.angulo - 1.2);
       if (Entrada.tiene('aba')) c.angulo = Math.min(88, c.angulo + 1.2);
-      if (o.t % 6 === 1 && o.n > 0 && vivo(c)) {
+      if (o.t % 10 === 1 && o.n > 0 && vivo(c)) {
         o.n--;
         const [hx, hy] = manoDe(c), a = c.angulo * Math.PI / 180, dx = c.dir * Math.cos(a), dy = Math.sin(a);
-        J.obj.push({ tipo: 'cubito', x: hx, y: hy, vx: dx * 11 + rnd(-0.3, 0.3), vy: dy * 11 + rnd(-0.3, 0.3), t: 0, rot: rnd(0, 6), activo: true, dueño: c });
+        J.obj.push({ tipo: 'cubito', x: hx, y: hy, vx: dx * 7 + rnd(-0.3, 0.3), vy: dy * 7 + rnd(-0.3, 0.3), t: 0, rot: rnd(0, 6), activo: true, dueño: c });
         tono(1400, 900, 0.05, 'square', 0.05);
       }
       if (o.n <= 0 || !vivo(c)) { c.rafaga = false; o.muerto = true; }
@@ -688,8 +691,9 @@ function recogeCaja(c, o) {
     rotulo('+30', c.x, c.y - ALTO_CUC - 14, { col: '#7aff8a', tam: 2, vida: 80 });
     aviso(`${c.p.nombre} SE CURA`);
   } else {
-    const basicas = ['traca', 'masclet', 'avioneta', 'mierda', 'carro', 'alcantarilla', 'extintor', 'pale', 'martillo'];
-    const id = Math.random() < 0.55 ? pick(ESPECIALES).id : pick(basicas);
+    const basicas = ['traca', 'masclet', 'avioneta', 'mierda', 'carro', 'alcantarilla', 'extintor', 'pale', 'martillo',
+      'mascleta', 'nitdelfoc', 'castillo', 'crema', 'apisonadora', 'bombona', 'petardobomba', 'taladro', 'escalera', 'paraguas', 'patinete', 'wallapop', 'ladrillos', 'dron', 'muelle'];
+    const r = Math.random(), id = r < 0.1 ? pick(['caloret', 'dana']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
     c.eq.municion[id] = (c.eq.municion[id] || 0) + 1;
     rotulo(ARMA[id].nombre, c.x, c.y - ALTO_CUC - 24, { col: ARMA[id].especial ? '#ffd23f' : '#ffffff', tam: 1.5, vida: 90 });
     aviso(`LOS ${c.eq.nombre} TIENEN ${ARMA[id].nombre}`);

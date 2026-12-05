@@ -18,7 +18,7 @@ const TIEMPO_TURNO = 45 * 60, TIEMPO_RETIRADA = 5 * 60;
 const J = {
   pantalla: 'titulo', frames: 0, t: 0,
   // configuración
-  nEquipos: 2, modo: 0, escenario: 0, filaCfg: 0,
+  nEquipos: 2, modo: 0, modoJuego: 1, escenario: 0, filaCfg: 0,
   // partida
   cucs: [], equipos: [], obj: [], part: [], rotulos: [], destellos: [], trazas: [],
   viento: 0, temblor: 0, actual: null, fase: 'inicio', faseT: 0, reloj: 0, turnoEq: -1,
@@ -405,12 +405,32 @@ function sitiosLibres(n) {
   while (elegidos.length < n) elegidos.push(pick(cands) || [MW / 2, 100]);
   return elegidos;
 }
+// Los modos de juego: progresivo (empieza con lo básico y cada turno aparece un arma), normal, a tope y armagedón
+const BASICAS_PROGRESIVO = ['coet', 'trodebac', 'escopeta', 'punyo', 'patada', 'pasar', 'toalla'];
+function municionInicial(a) {
+  const m = J.modoJuego ?? 1;
+  if (a.id === 'pasar' || a.id === 'toalla') return Infinity;
+  if (m === 3) return Infinity;
+  if (m === 2) return a.especial || a.super ? 1 : a.municion === Infinity ? Infinity : Math.max(1, a.municion);
+  if (m === 0) return BASICAS_PROGRESIVO.includes(a.id) ? a.municion : 0;
+  return a.municion;
+}
+function desbloquea() {
+  const id = J.desbloqueo && J.desbloqueo.shift();
+  if (!id) return;
+  const a = ARMA[id];
+  for (const e of J.equipos) e.municion[id] = Math.max(e.municion[id] || 0, a.municion > 0 ? a.municion : 1);
+  J.nueva = { id, t: 150 };
+  aviso(`¡NUEVA ARMA: ${a.nombre}!`);
+}
 function empiezaPartida(equipos) {
+  AGUA_Y = MH - 120;
   const esc = ESCENARIOS[J.escenario === ESCENARIOS.length ? Math.floor(Math.random() * ESCENARIOS.length) : J.escenario];
   Terreno.genera(esc, PARAMS.has('semilla') ? +PARAMS.get('semilla') : Math.floor(Math.random() * 1e9));
   J.fondo = new Image(); J.fondo.src = `fondos/${esc.id}.jpg`;
   J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, cucs: [], sig: 0, arma: 'coet',
-    municion: Object.fromEntries(ARMAS.map(a => [a.id, a.municion])) }));
+    municion: Object.fromEntries(ARMAS.map(a => [a.id, municionInicial(a)])) }));
+  J.desbloqueo = baraja(ARMAS.filter(a => !a.especial && !a.super && municionInicial(a) === 0 && a.municion !== 0).map(a => a.id)).concat(['caloret', 'dana']);
   J.cucs = [];
   J.equipos.forEach((eq, i) => equipos[i].forEach(p => { const c = nuevoCuc(p, eq); eq.cucs.push(c); J.cucs.push(c); hoja(p.id); }));
   const sitios = sitiosLibres(J.cucs.length);
@@ -433,6 +453,7 @@ function empiezaTurno() {
   }
   J.cucs.forEach(o => { o.paraguas = false; });
   J.diana = null;
+  if ((J.modoJuego ?? 1) === 0 && J.turnos > 0) desbloquea();
   const vivos = J.equipos.filter(e => vivosDe(e).length);
   if (vivos.length <= 1) { acaba(vivos[0]); return; }
   do { J.turnoEq = (J.turnoEq + 1) % J.equipos.length; } while (!vivosDe(J.equipos[J.turnoEq]).length);
@@ -633,12 +654,13 @@ function controles(c) {
     if (tieneBorracho('aba')) c.angulo = Math.min(88, c.angulo + v);
   }
   // mecha de la traca: teclas 1 a 5, o el botón de salto atrás (en el móvil, MECHA) para ir cambiando
-  const conMecha = arma.id === 'traca' && J.fase === 'turno';
+  const conMecha = !!CON_MECHA[arma.id] && J.fase === 'turno';
   if (conMecha) {
-    for (let k = 1; k <= 5; k++) if (Entrada.pulsa('mecha' + k)) { c.eq.mecha = k; SONIDO.menu(); }
-    if (Entrada.pulsa('mechaMenos')) { c.eq.mecha = Math.max(1, (c.eq.mecha || 3) - 1); SONIDO.menu(); }
-    if (Entrada.pulsa('mechaMas')) { c.eq.mecha = Math.min(5, (c.eq.mecha || 3) + 1); SONIDO.menu(); }
-    if (Entrada.pulsa('atras')) { c.eq.mecha = (c.eq.mecha || 3) % 5 + 1; SONIDO.menu(); }
+    const m = mechaDe(c.eq, arma.id), pon = v => { ponMecha(c.eq, arma.id, v); SONIDO.menu(); };
+    for (let k = 1; k <= 5; k++) if (Entrada.pulsa('mecha' + k)) pon(k);
+    if (Entrada.pulsa('mechaMenos')) pon(Math.max(1, m - 1));
+    if (Entrada.pulsa('mechaMas')) pon(Math.min(5, m + 1));
+    if (Entrada.pulsa('atras')) pon(m % 5 + 1);
   }
   if (c.preSalto) { if (Entrada.pulsa('salto') || Entrada.pulsa('atras')) salta(c, true); return; }
   if (!bloqueado) {
@@ -735,6 +757,10 @@ function imagenPale() {
   return (_pale = c);
 }
 
+// Armas a las que se les elige el tiempo (1 a 5 segundos), cada una con el suyo
+const CON_MECHA = { traca: 'MECHA DE LA TRACA', cerveza: 'TIEMPO DE LA CERVEZA' };
+const mechaDe = (eq, id) => (eq.mechas && eq.mechas[id]) || 3;
+function ponMecha(eq, id, v) { (eq.mechas = eq.mechas || {})[id] = v; }
 function menuArmas(eq) {
   // al elegir la traca se elige también la mecha: izquierda y derecha, y se confirma con el botón de siempre
   if (J.mechaSel) {
@@ -743,7 +769,7 @@ function menuArmas(eq) {
     if (Entrada.pulsa('der') || Entrada.pulsa('arr') || Entrada.pulsa('mechaMas')) { m.v = Math.min(5, m.v + 1); SONIDO.menu(); }
     for (let k = 1; k <= 5; k++) if (Entrada.pulsa('mecha' + k)) { m.v = k; SONIDO.menu(); }
     if (Entrada.pulsa('armas') || Entrada.pulsa('volver')) { J.mechaSel = null; return; }
-    if (Entrada.pulsa('fuego') || Entrada.pulsa('aceptar')) { eq.mecha = m.v; eq.arma = 'traca'; J.mechaSel = null; J.menuArmas = false; SONIDO.ok(); Entrada.limpia(); }
+    if (Entrada.pulsa('fuego') || Entrada.pulsa('aceptar')) { ponMecha(eq, m.id, m.v); eq.arma = m.id; J.mechaSel = null; J.menuArmas = false; SONIDO.ok(); Entrada.limpia(); }
     return;
   }
   const L = J.lista || ARMAS, n = L.length, filas = filasMenu(L);
@@ -760,7 +786,7 @@ function menuArmas(eq) {
   if (Entrada.pulsa('fuego') || (Entrada.pulsa('aceptar') && !Entrada.pulsa('salto'))) {
     const a = L[J.selArma];
     if (quedan(J.actual, a.id) <= 0 || a.tipo === 'pronto') { aviso(a.tipo === 'pronto' ? 'PRÓXIMAMENTE' : 'NO TE QUEDAN'); return; }
-    if (a.id === 'traca') { J.mechaSel = { v: eq.mecha || 3 }; SONIDO.ok(); Entrada.limpia(); return; }
+    if (CON_MECHA[a.id]) { J.mechaSel = { v: mechaDe(eq, a.id), id: a.id }; SONIDO.ok(); Entrada.limpia(); return; }
     eq.arma = a.id; J.menuArmas = false; SONIDO.ok(); Entrada.limpia();
   }
 }
@@ -828,6 +854,7 @@ function dibujaPartida() {
   const esc = J.esc;
   dibujaFondo(esc);
   dibujaAgua(esc, false);
+  for (const o of J.obj) if (o.fondo) OBJETOS[o.tipo].dibujaFondo(o);
   dibujaTerreno();
   for (const o of J.obj) if (o.tipo === 'alcantarilla' || o.tipo === 'lapida' || o.tipo === 'mierda') OBJETOS[o.tipo].dibuja(o);
   for (const c of J.cucs) dibujaCuc(c);
@@ -967,7 +994,7 @@ function dibujaMarcador() {
     txt(`LOS ${c.eq.nombre}`, PW / 2, y + 28 * U, { tam: 1.5, col: c.eq.col, alinea: 'centro', sombra: true });
   }
   const bm = document.getElementById('bMecha');
-  if (bm) { const d = c && J.fase === 'turno' && armaDe(c).id === 'traca' ? '' : 'none'; if (bm.style.display !== d) bm.style.display = d; }
+  if (bm) { const d = c && J.fase === 'turno' && CON_MECHA[armaDe(c).id] ? '' : 'none'; if (bm.style.display !== d) bm.style.display = d; }
   // arma
   if (c && (J.fase === 'turno' || J.fase === 'inicio' || J.fase === 'control')) {
     const a = armaDe(c), m = quedan(c, a.id);
@@ -986,7 +1013,7 @@ function dibujaMarcador() {
     if (a.id === 'forca' && J.diana && !J.cursor) ayuda = 'APUNTA · ' + { teclado: 'MANTÉN ESPACIO', mando: 'MANTÉN A', tactil: 'MANTÉN DISPARA' }[ctrl] + ' PARA LA FUERZA';
     if (a.id === 'forca' && !J.diana && !J.cursor) ayuda = '1 ELIGE LA DIANA · 2 APUNTA Y CARGA';
     if (J.fase === 'control' && J.obj.some(o => o.tipo === 'dron' && !o.vuelve)) ayuda = 'FLECHAS VUELA · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' SUELTA LA BOMBA';
-    if (a.id === 'traca' && !J.cursor) ayuda = `MECHA ${c.eq.mecha || 3} S · ` + { teclado: 'TECLAS 1 A 5', mando: 'Y CAMBIA', tactil: 'BOTÓN MECHA' }[ctrl] + ' · O EN ARMAS';
+    if (CON_MECHA[a.id] && !J.cursor) ayuda = `${a.id === 'traca' ? 'MECHA' : 'TIEMPO'} ${mechaDe(c.eq, a.id)} S · ` + { teclado: 'TECLAS 1 A 5', mando: 'Y CAMBIA', tactil: 'BOTÓN MECHA' }[ctrl] + ' · O EN ARMAS';
     txt(ayuda, 70 * U, 20 * U, { col: '#b0b0d0' });
     if (c.enMoto) { caja(44 * U, 30 * U, 60 * U, 6 * U); g.fillStyle = '#ffd23f'; g.fillRect(45 * U, 31 * U, 58 * U * Math.max(0, c.motoT) / 300, 4 * U); }
     if (c.estado === 'vuela') { caja(44 * U, 30 * U, 60 * U, 6 * U); g.fillStyle = '#e83a3a'; g.fillRect(45 * U, 31 * U, 58 * U * c.combustible / 100, 4 * U); }
@@ -1022,7 +1049,7 @@ function dibujaMarcador() {
     if (J.actual && J.actual.eq === e) { g.fillStyle = '#ffffff'; g.fillRect(x - U, y - U, U, bh + 2 * U); g.fillRect(x + bw, y - U, U, bh + 2 * U); }
     y += bh + 3 * U;
   }
-  if (J.aviso && J.aviso.t > 0) { J.aviso.t--; txt(J.aviso.texto, PW / 2, PH * 0.32, { tam: 2, col: '#ffffff', alinea: 'centro', sombra: true }); }
+  if (J.aviso && J.aviso.t > 0) { J.aviso.t--; txt(J.aviso.texto, PW / 2, PH * (J.fase === 'inicio' ? 0.45 : 0.32), { tam: 2, col: '#ffffff', alinea: 'centro', sombra: true }); }
 }
 // Filas del menú: una por grupo (si un grupo no cabe, sigue en la fila de abajo sin nombre)
 const MENU_COLS = 9;
@@ -1036,7 +1063,7 @@ function filasMenu(L) {
   return filas;
 }
 function dibujaMenuArmas() {
-  const eq = J.actual.eq, L = J.lista || ARMAS, filas = filasMenu(L), cs = (filas.length > 8 ? 20 : 22) * U;
+  const eq = J.actual.eq, L = J.lista || ARMAS, filas = filasMenu(L), cs = Math.min(22, Math.floor((PH / U - 56) / filas.length)) * U;
   const LW = Math.max(...filas.map(f => anchoTxt(f.nombre))) + 10 * U;
   const w = Math.max(LW + MENU_COLS * cs + 14 * U, Math.max(...L.map(a => anchoTxt(a.desc))) + 16 * U), h = filas.length * cs + 50 * U;
   const x0 = PW / 2 - w / 2, y0 = Math.max(2 * U, PH / 2 - h / 2), gx = x0 + (w - LW - MENU_COLS * cs) / 2 + LW;
@@ -1052,7 +1079,7 @@ function dibujaMenuArmas() {
       const a = L[i], x = gx + k * cs, m = quedan(J.actual, a.id), off = m <= 0 || a.tipo === 'pronto';
       g.fillStyle = i === J.selArma ? eq.col : a.especial ? 'rgba(255,210,63,.22)' : 'rgba(255,255,255,.07)'; g.fillRect(x + U, y + U, cs - 2 * U, cs - 2 * U);
       if (i === J.selArma) { g.fillStyle = 'rgba(12,8,22,.85)'; g.fillRect(x + 2 * U, y + 2 * U, cs - 4 * U, cs - 4 * U); }
-      g.save(); g.globalAlpha = off ? 0.3 : 1; g.translate(x + cs / 2, y + cs / 2 - U); g.scale(U * 0.75, U * 0.75); dibujoArma(a.id, 0, 'icono'); g.restore();
+      g.save(); g.globalAlpha = off ? 0.3 : 1; g.translate(x + cs / 2, y + cs / 2 - U); g.scale(cs / 29, cs / 29); dibujoArma(a.id, 0, 'icono'); g.restore();
       if (m !== Infinity && a.tipo !== 'pronto') txt(String(Math.max(0, m)), x + cs - 3 * U, y + cs - 9 * U, { col: off ? '#806070' : '#ffffff', alinea: 'der' });
     });
   });
@@ -1064,7 +1091,7 @@ function dibujaMenuArmas() {
 function dibujaMechaSel(eq) {
   const v = J.mechaSel.v, h = 92 * U, ayuda = { teclado: 'FLECHAS O 1 A 5 CAMBIAN · ESPACIO O ENTER VALE', mando: 'CRUCETA CAMBIA · A VALE · B ATRÁS', tactil: 'CRUCETA CAMBIA · DISPARA VALE' }[Entrada.control], w = Math.max(240 * U, anchoTxt(ayuda) + 24 * U), x0 = PW / 2 - w / 2, y0 = PH / 2 - h / 2;
   caja(x0, y0, w, h, 'rgba(12,8,22,.97)', eq.col);
-  txt('MECHA DE LA TRACA', PW / 2, y0 + 7 * U, { tam: 1.5, col: DEGRADADO.oro, alinea: 'centro' });
+  txt(CON_MECHA[J.mechaSel.id] || 'MECHA', PW / 2, y0 + 7 * U, { tam: 1.5, col: DEGRADADO.oro, alinea: 'centro' });
   txt(`${v} ${v === 1 ? 'SEGUNDO' : 'SEGUNDOS'}`, PW / 2, y0 + 26 * U, { tam: 2, col: '#ffffff', alinea: 'centro' });
   // flechas dibujadas (la letra de píxeles no las tiene)
   const fy = y0 + 34 * U, fl = (x, d, on) => { g.fillStyle = on ? '#ffd23f' : 'rgba(255,255,255,.2)'; g.beginPath(); g.moveTo(x, fy - 8 * U); g.lineTo(x + d * 10 * U, fy); g.lineTo(x, fy + 8 * U); g.fill(); };
@@ -1077,6 +1104,8 @@ function dibujaMechaSel(eq) {
 //  Menús: título, configuración, elegir equipos, al azar y final
 // ---------------------------------------------------------------------
 const OPC_MODO = ['AL AZAR', 'ELIGIENDO POR TURNOS'];
+const MODOS_JUEGO = ['PROGRESIVO', 'NORMAL', 'A TOPE', 'ARMAGEDÓN'];
+const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'LAS ARMAS DE SIEMPRE', 'TODOS TIENEN TODAS LAS ARMAS', 'TODAS LAS ARMAS, INFINITAS'];
 const nombreEsc = i => i === ESCENARIOS.length ? 'AL AZAR' : ESCENARIOS[i].nombre;
 const fondosMenu = {};
 function fondoMenu(id) { if (!fondosMenu[id]) { fondosMenu[id] = new Image(); fondosMenu[id].src = `fondos/${id}.jpg`; } return fondosMenu[id]; }
@@ -1115,7 +1144,7 @@ function dibujaTitulo() {
 }
 
 function pasoConfig() {
-  const filas = 4;
+  const filas = 5;
   if (Entrada.pulsa('arr')) { J.filaCfg = (J.filaCfg + filas - 1) % filas; SONIDO.menu(); }
   if (Entrada.pulsa('aba')) { J.filaCfg = (J.filaCfg + 1) % filas; SONIDO.menu(); }
   const d = Entrada.pulsa('izq') ? -1 : Entrada.pulsa('der') ? 1 : 0;
@@ -1123,11 +1152,12 @@ function pasoConfig() {
     SONIDO.menu();
     if (J.filaCfg === 0) J.nEquipos = clamp(J.nEquipos + d, 2, 4);
     if (J.filaCfg === 1) J.modo = (J.modo + 1) % 2;
-    if (J.filaCfg === 2) J.escenario = (J.escenario + d + ESCENARIOS.length + 1) % (ESCENARIOS.length + 1);
+    if (J.filaCfg === 2) J.modoJuego = (J.modoJuego + d + MODOS_JUEGO.length) % MODOS_JUEGO.length;
+    if (J.filaCfg === 3) J.escenario = (J.escenario + d + ESCENARIOS.length + 1) % (ESCENARIOS.length + 1);
   }
   if (Entrada.pulsa('volver') && !Entrada.pulsa('aceptar')) { J.pantalla = 'titulo'; SONIDO.menu(); return; }
   if (Entrada.pulsa('fuego') || (Entrada.pulsa('aceptar') && !Entrada.pulsa('salto')) || (Entrada.pulsa('salto') && Entrada.control === 'teclado')) {
-    if (J.filaCfg < 3) { J.filaCfg = 3; SONIDO.menu(); return; }
+    if (J.filaCfg < 4) { J.filaCfg = 4; SONIDO.menu(); return; }
     SONIDO.ok();
     if (J.modo === 0) repartir();
     else { J.draft = { equipos: Array.from({ length: J.nEquipos }, () => []), turno: 0, sel: 0, ronda: 0 }; J.pantalla = 'elegir'; }
@@ -1141,12 +1171,14 @@ function repartir() {
 function dibujaConfig() {
   pintaFondoMenu(J.escenario < ESCENARIOS.length ? ESCENARIOS[J.escenario].id : 'penyarronya', 0.62);
   txt('NUEVA PARTIDA', PW / 2, PH * 0.1, { tam: 4, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
-  const filas = [['EQUIPOS', `${J.nEquipos} EQUIPOS DE 4`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['ESCENARIO', nombreEsc(J.escenario)], ['', '¡A JUGAR!']];
+  const filas = [['EQUIPOS', `${J.nEquipos} EQUIPOS DE 4`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['', '¡A JUGAR!']];
+  const ult = filas.length - 1;
   filas.forEach(([a, b], i) => {
-    const y = PH * 0.32 + i * 34 * U, sel = J.filaCfg === i;
+    const y = PH * 0.28 + i * 32 * U, sel = J.filaCfg === i;
     if (sel) { g.fillStyle = 'rgba(255,210,63,.15)'; g.fillRect(PW * 0.2, y - 6 * U, PW * 0.6, 26 * U); }
     if (a) txt(a, PW * 0.22, y, { tam: 1.2, col: sel ? '#ffffff' : '#9a9aba' });
-    txt(i < 3 ? `◀ ${b} ▶` : b, i < 3 ? PW * 0.78 : PW / 2, y, { tam: i < 3 ? 1.2 : 2.5, col: sel ? (i < 3 ? '#ffe066' : DEGRADADO.fuego) : '#c8c8e0', alinea: i < 3 ? 'der' : 'centro', sombra: i === 3 });
+    txt(i < ult ? `◀ ${b} ▶` : b, i < ult ? PW * 0.78 : PW / 2, y, { tam: i < ult ? 1.2 : 2.5, col: sel ? (i < ult ? '#ffe066' : DEGRADADO.fuego) : '#c8c8e0', alinea: i < ult ? 'der' : 'centro', sombra: i === ult });
+    if (i === 2) txt(AYUDA_MODO[J.modoJuego], PW * 0.78, y + 13 * U, { col: '#9a9aba', alinea: 'der' });
   });
   txt({ teclado: 'FLECHAS ELEGIR · ESPACIO ACEPTAR · ESC VOLVER', mando: 'CRUCETA ELEGIR · A ACEPTAR · B VOLVER', tactil: 'CRUCETA ELEGIR · DISPARA ACEPTAR · SALTA VOLVER' }[Entrada.control], PW / 2, PH - 16 * U, { col: '#a0a0c8', alinea: 'centro' });
 }
@@ -1294,6 +1326,7 @@ if (PARAMS.has('plantilla')) Terreno.plantillaPrueba = PARAMS.get('plantilla');
 // las pruebas esperan a que estén cargadas las imágenes (para los objetos gigantes del escenario)
 const arranquePrueba = () => {
 // Modos de prueba: ?demo=partida&equipos=2 · ?demo=elegir · ?pasos=N (simula N pasos antes de dibujar)
+if (PARAMS.has('modo')) J.modoJuego = +PARAMS.get('modo');
 if (PARAMS.get('demo') === 'partida') {
   const n = +(PARAMS.get('equipos') || 2); J.nEquipos = n; J.escenario = +(PARAMS.get('fondo') || 0);
   const lista = baraja(DISPONIBLES); empiezaPartida(Array.from({ length: n }, (_, i) => lista.slice(i * 4, i * 4 + 4)));

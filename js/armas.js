@@ -9,7 +9,7 @@
 const G = 0.2;   // gravedad (unidades por fotograma al cuadrado)
 
 const ARMAS = [
-  { id: 'coet', nombre: 'COET', tipo: 'carga', municion: Infinity, desc: 'COHETE DE FALLAS. EL VIENTO LO DESVÍA.' },
+  { id: 'coet', nombre: 'COET', tipo: 'carga', municion: Infinity, desc: 'EXPLOTA EN UNA PALMERA DE CHISPAS QUE QUEMAN. EL VIENTO LO DESVÍA.' },
   { id: 'trodebac', nombre: 'TRO DE BAC', tipo: 'carga', municion: Infinity, desc: 'SE LANZA Y EXPLOTA AL TOCAR EL SUELO.' },
   { id: 'traca', nombre: 'TRACA', tipo: 'carga', municion: 3, desc: 'EXPLOTA Y SUELTA UNA RISTRA DE PETARDOS.' },
   { id: 'masclet', nombre: 'MASCLET', tipo: 'deja', municion: 2, desc: 'DÉJALO Y CORRE. EXPLOTA A LOS 5 SEGUNDOS.' },
@@ -103,6 +103,14 @@ function explota(x, y, r, dano, op = {}) {
   for (const c of J.cucs) if (c.estado === 'suelo' && !pisa(c.x, c.y)) c.estado = 'aire';
   for (const o of J.obj) if (o.fisica) o.suelo = false;
 }
+function palmeraCoet(x, y) {
+  explota(x, y, 34, 40, { texto: '¡PALMERA!' });
+  J.destellos.push({ x, y, r: 70, t: 0 });
+  for (let k = 0; k < 22; k++) {
+    const a = -Math.PI / 2 + (k / 21 - 0.5) * 2.8 + rnd(-0.1, 0.1), v = rnd(2.6, 4.6);
+    J.obj.push({ tipo: 'chispazo', x, y: y - 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, activo: true, quemados: [], col: pick(['#fff6c2', '#ffd23f', '#ff9f1c']) });
+  }
+}
 function chapuzon(x, r = 20) {
   for (let i = 0; i < 14 + r / 2; i++) particula({ tipo: 'gota', x: x + rnd(-8, 8), y: AGUA_Y, vx: rnd(-2, 2), vy: rnd(-6, -2), g: G, r: rnd(1.5, 3), vida: 50, col: pick(['#bfefff', '#8fd8f0', '#ffffff']) });
   chasquido(0.35, 0.3, 900); tono(400, 120, 0.25, 'sine', 0.12);
@@ -181,7 +189,7 @@ function dispara(c, arma, fuerza) {
     case 'trodebac': case 'traca': {
       const v = 3 + fuerza * 14;
       J.obj.push({ tipo: arma.id, x: hx, y: hy, vx: dx * v, vy: dy * v, t: 0, dueño: c, activo: true, r: 3, giro: c.dir * 0.3, rot: 0,
-        mecha: Math.round((c.eq.mecha || 3) * 60 * LENTO) });
+        mecha: Math.round(mechaDe(c.eq, 'traca') * 60 * LENTO) });
       SONIDO.aire();
       return 'proyectil';
     }
@@ -285,7 +293,7 @@ const OBJETOS = {
       for (let i = 0; i < pasos; i++) {
         o.x += o.vx / pasos; o.y += o.vy / pasos;
         if (o.y > AGUA_Y) { chapuzon(o.x, 14); o.muerto = true; return; }
-        if (Terreno.solido(o.x, o.y) || cucEn(o.x, o.y, 0, o.t < 8 ? o.dueño : null)) { explota(o.x, o.y, 48, 62); o.muerto = true; return; }
+        if (Terreno.solido(o.x, o.y) || cucEn(o.x, o.y, 0, o.t < 8 ? o.dueño : null)) { palmeraCoet(o.x - o.vx / pasos * 2, o.y - o.vy / pasos * 2); o.muerto = true; return; }
       }
       if (o.x < -400 || o.x > MW + 400) o.muerto = true;
       particula({ tipo: 'chispa', x: o.x - o.vx, y: o.y - o.vy, vx: rnd(-0.6, 0.6), vy: rnd(-0.3, 0.6), r: rnd(1, 2), vida: rnd(10, 20), col: pick(['#fff6c2', '#ffd23f', '#ff9f1c']) });
@@ -317,7 +325,7 @@ const OBJETOS = {
       if (o.t % 20 === 0) chasquido(0.05, 0.05, 5000, null, null, 'highpass');
       if (o.t >= o.mecha) {
         explota(o.x, o.y - 2, 28, 26, { texto: '¡TRACA!' });
-        for (let k = 0; k < 7; k++) J.obj.push({ tipo: 'petardo', x: o.x, y: o.y - 4, vx: rnd(-3.2, 3.2), vy: rnd(-7, -3.5), t: 0, mecha: 30 + k * 9 + rnd(0, 8), activo: true, rot: 0 });
+        for (let k = 0; k < 7; k++) J.obj.push({ tipo: 'petardo', x: o.x, y: o.y - 4, vx: rnd(-3.2, 3.2), vy: rnd(-7, -3.5), t: 0, mecha: 30 + Math.round(60 * LENTO) + k * 9 + rnd(0, 8), activo: true, rot: 0 });
         o.muerto = true; return;
       }
       if (o.x < -400 || o.x > MW + 400) o.muerto = true;
@@ -328,12 +336,34 @@ const OBJETOS = {
       txt(String(s), x, y - 4 * U, { tam: 1.5, col: s <= 1 ? '#ff5050' : '#ffffff', alinea: 'centro' });
     },
   },
+  chispazo: {   // las chispas de la palmera del coet: caen, queman a quien tocan y chamuscan el suelo
+    paso(o) {
+      o.t++; o.vy += G * 0.55; o.vx *= 0.985; o.x += o.vx; o.y += o.vy;
+      if (o.y > AGUA_Y) { o.muerto = true; return; }
+      if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x, y: o.y, vx: rnd(-0.3, 0.3), vy: rnd(-0.2, 0.4), r: rnd(0.8, 1.4), vida: 14, col: o.col });
+      const v = cucEn(o.x, o.y, 4);
+      if (v && !o.quemados.includes(v)) { o.quemados.push(v); daña(v, 5); rotulo('¡QUEMA!', v.x, v.y - ALTO_CUC - 24, { col: '#ffb000', vida: 30 }); }
+      if (Terreno.solido(o.x, o.y)) {
+        Terreno.agujero(o.x, o.y, 6);
+        for (let i = 0; i < 4; i++) particula({ tipo: 'fuego', x: o.x, y: o.y - 3, vx: rnd(-0.5, 0.5), vy: rnd(-1.2, -0.3), r: rnd(2, 4), vida: rnd(14, 24) });
+        for (const c of J.cucs) if (vivo(c) && !c.invisible && !o.quemados.includes(c) && Math.hypot(c.x - o.x, c.y - 10 - o.y) < 22) { o.quemados.push(c); daña(c, 5); }
+        if (o.t % 7 === 0) chasquido(0.05, 0.1, 2500, null, null, 'bandpass');
+        o.muerto = true;
+      }
+      if (o.t > 160) o.muerto = true;
+    },
+    dibuja(o) {
+      const [x, y] = aPantalla(o.x, o.y), [ex, ey] = aPantalla(o.x - o.vx * 7, o.y - o.vy * 7), z = Z();
+      g.strokeStyle = o.col; g.globalAlpha = 0.6; g.lineWidth = 3 * z; g.lineCap = 'round'; g.beginPath(); g.moveTo(ex, ey); g.lineTo(x, y); g.stroke(); g.globalAlpha = 1;
+      g.fillStyle = o.col; g.beginPath(); g.arc(x, y, 3.6 * z, 0, 7); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x, y, 1.6 * z, 0, 7); g.fill();
+    },
+  },
   petardo: {
     paso(o) {
       o.t++; o.vy += G; o.rot += 0.3;
       o.x += o.vx; o.y += o.vy;
       if (o.y > AGUA_Y) { o.muerto = true; return; }
-      if (Terreno.solido(o.x, o.y)) { o.y -= o.vy; o.x -= o.vx; o.vx *= 0.3; o.vy *= -0.25; }
+      if (Terreno.solido(o.x, o.y)) { o.y -= o.vy; o.x -= o.vx; o.vx *= 0.3; o.vy *= -0.25; if (Math.abs(o.vy) < 0.6) { o.vy = 0; o.vx = 0; o.y -= 0.5; } }
       if (o.t > o.mecha || (o.t > 10 && cucEn(o.x, o.y))) {
         explota(o.x, o.y, 18, 16, { texto: pick(['¡PA!', '¡PAM!', '¡PUM!']), empuje: 0.6 });
         o.muerto = true;
@@ -489,7 +519,7 @@ const OBJETOS = {
 // Lo que se lanza va a cámara lenta: la misma trayectoria y la misma fuerza, pero se ve más despacio.
 // Cada objeto avanza LENTO pasos por fotograma y se dibuja entre su posición anterior y la nueva.
 const LENTO = 0.6;
-const LANZADOS = new Set(['coet', 'trodebac', 'traca', 'petardo', 'pelota', 'chupito', 'moco', 'cubito', 'balon', 'cerveza', 'botecito', 'sushi']);
+const LANZADOS = new Set(['coet', 'trodebac', 'traca', 'petardo', 'pelota', 'chupito', 'moco', 'cubito', 'balon', 'cerveza', 'botecito', 'sushi', 'chispazo']);
 const VIENTO = 0.05;   // cuánto empuja el viento a lo que va por el aire (el coet tiene el suyo)
 function pasoObjetos() {
   for (const o of [...J.obj]) {

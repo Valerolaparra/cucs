@@ -33,6 +33,7 @@ const Prueba = {
     // el dron va a la derecha y suelta la bomba; el patinete corre
     const t = J.faseT;
     if (id === 'dron' && J.fase === 'control') { if (!this.dronT) this.dronT = J.t; const d = J.t - this.dronT; if (d === 5) teclasAbajo.add(J.actual.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (d === 70) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); teclasToque.add('Space'); } }
+    if (id === 'piara' && J.faseT > 0 && [70, 110, 150].includes(J.faseT) && J.fase === 'retirada') teclasToque.add('Space');
     if (id === 'patinete' && J.fase === 'turno') { if (t === 10) teclasAbajo.add(c.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (t === 200) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); } }
     if (J.fase === 'turno' && t % 30 === 0) { if (!Array.isArray(J.registro)) J.registro = []; J.registro.push([t, J.fase, J.cucs.map(o => o.vida).join(' ')]); }
   },
@@ -51,11 +52,11 @@ if (PARAMS.get('prueba') === 'mecha') Prueba.paso = function () {
   if (t === 10 || t === 14) k('ArrowRight');
   if (t === 18) J.registro = ['selector ' + J.mechaSel.v];
   if (t === 22) k('Enter');
-  if (t === 26) J.registro.push('elegida ' + eq.arma + ' ' + eq.mecha);
+  if (t === 26) J.registro.push('elegida ' + eq.arma + ' ' + mechaDe(eq, 'traca'));
   if (t === 30) k('Digit2');
-  if (t === 34) J.registro.push('tecla2 ' + eq.mecha);
+  if (t === 34) J.registro.push('tecla2 ' + mechaDe(eq, 'traca'));
   if (t === 38) k('MediaFastForward');
-  if (t === 42) { J.registro.push('avance ' + eq.mecha); console.log(J.registro.join(' | ')); document.title = J.registro.join(' | '); }
+  if (t === 42) { J.registro.push('avance ' + mechaDe(eq, 'traca')); console.log(J.registro.join(' | ')); document.title = J.registro.join(' | '); }
 };
 // ?arma=farola: todos los equipos llevan esa arma elegida (para ver cómo se ve en la mano)
 if (PARAMS.has('arma')) { const o = Prueba.paso.bind(Prueba); Prueba.paso = function (i) { if (i === 5) J.equipos.forEach(e => { e.arma = PARAMS.get('arma'); e.municion[e.arma] = 9; }); o(i); }; }
