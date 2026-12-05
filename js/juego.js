@@ -929,7 +929,7 @@ function dibujaPartida() {
     const lista = {
       teclado: ['FLECHAS: ANDAR Y APUNTAR', 'ESPACIO: DISPARAR (MANTENER = MÁS FUERZA)', 'ENTER: SALTAR · DOS VECES: SALTO ALTO', 'TAB: ARMAS', '+ Y -: ZOOM (TAMBIÉN LA RUEDA DEL RATÓN)', 'W A S D: MOVER LA CÁMARA', 'P: PAUSA · M: MÚSICA'],
       mando: ['CRUCETA O STICK: ANDAR Y APUNTAR', 'A: DISPARAR (MANTENER = MÁS FUERZA)', 'B: SALTAR · DOS VECES: SALTO ALTO', 'X: ARMAS', 'LB Y RB: ZOOM', 'STICK DERECHO: MOVER LA CÁMARA', 'START: PAUSA'],
-      tactil: ['CRUCETA: ANDAR Y APUNTAR', 'DISPARA: MANTENER = MÁS FUERZA', 'SALTA · DOS VECES: SALTO ALTO', 'ARMAS: CAMBIAR DE ARMA', '+ Y -: ZOOM · TAMBIÉN PELLIZCANDO', 'ARRASTRA LA PANTALLA PARA MIRAR', ''],
+      tactil: ['FLECHAS: ANDAR Y APUNTAR', 'DISPARA: MANTENER = MÁS FUERZA', 'SALTA · DOS VECES: SALTO ALTO', 'ARMAS: CAMBIAR DE ARMA', '+ Y -: ZOOM · TAMBIÉN PELLIZCANDO', 'ARRASTRA LA PANTALLA PARA MIRAR', ''],
     }[Entrada.control];
     lista.forEach((l, i) => txt(l, PW / 2, PH / 2 + (12 + i * 11) * U, { col: '#c8c8e0', alinea: 'centro' }));
   }
@@ -1028,7 +1028,7 @@ function dibujaMarcador() {
       tactil: { carga: 'MANTÉN DISPARA', apunta: 'DISPARA', deja: 'DISPARA LO SUELTA', directo: 'DISPARA GOLPEA', objetivo: 'DISPARA ELIGE SITIO', usa: 'DISPARA PARA USAR', accion: 'DISPARA', pronto: 'ARMAS PARA CAMBIAR' },
     };
     let ayuda = ayudas[ctrl][a.tipo];
-    if (J.cursor) ayuda = { teclado: 'FLECHAS MOVER · ESPACIO AQUÍ', mando: 'CRUCETA MOVER · A AQUÍ', tactil: 'CRUCETA MOVER · DISPARA AQUÍ' }[ctrl] + (a.id === 'pale' ? { teclado: ' · ENTER GIRA', mando: ' · B GIRA', tactil: ' · SALTA GIRA' }[ctrl] : '');
+    if (J.cursor) ayuda = { teclado: 'FLECHAS MOVER · ESPACIO AQUÍ', mando: 'CRUCETA MOVER · A AQUÍ', tactil: 'FLECHAS MOVER · DISPARA AQUÍ' }[ctrl] + (a.id === 'pale' ? { teclado: ' · ENTER GIRA', mando: ' · B GIRA', tactil: ' · SALTA GIRA' }[ctrl] : '');
     if (c.chorro === 'humo') ayuda = 'LADOS ANDA · ARRIBA Y ABAJO APUNTA EL HUMO';
     if (c.enMoto) ayuda = 'LADOS CONDUCE · ' + { teclado: 'ESPACIO O ENTER', mando: 'A O B', tactil: 'DISPARA O SALTA' }[ctrl] + ' SALTA';
     if (c.estado === 'vuela') ayuda = 'ARRIBA O SALTA SUBE · LADOS · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' LO SUELTA';
@@ -1120,7 +1120,7 @@ function dibujaMenuArmas() {
   if (J.mechaSel) dibujaMechaSel(eq);
 }
 function dibujaMechaSel(eq) {
-  const v = J.mechaSel.v, h = 92 * U, ayuda = { teclado: 'FLECHAS O 1 A 5 CAMBIAN · ESPACIO O ENTER VALE', mando: 'CRUCETA CAMBIA · A VALE · B ATRÁS', tactil: 'CRUCETA CAMBIA · DISPARA VALE' }[Entrada.control], w = Math.max(240 * U, anchoTxt(ayuda) + 24 * U), x0 = PW / 2 - w / 2, y0 = PH / 2 - h / 2;
+  const v = J.mechaSel.v, h = 92 * U, ayuda = { teclado: 'FLECHAS O 1 A 5 CAMBIAN · ESPACIO O ENTER VALE', mando: 'CRUCETA CAMBIA · A VALE · B ATRÁS', tactil: 'FLECHAS CAMBIA · DISPARA VALE' }[Entrada.control], w = Math.max(240 * U, anchoTxt(ayuda) + 24 * U), x0 = PW / 2 - w / 2, y0 = PH / 2 - h / 2;
   caja(x0, y0, w, h, 'rgba(12,8,22,.97)', eq.col);
   txt(CON_MECHA[J.mechaSel.id] || 'MECHA', PW / 2, y0 + 7 * U, { tam: 1.5, col: DEGRADADO.oro, alinea: 'centro' });
   txt(`${v} ${v === 1 ? 'SEGUNDO' : 'SEGUNDOS'}`, PW / 2, y0 + 26 * U, { tam: 2, col: '#ffffff', alinea: 'centro' });
@@ -1211,7 +1211,7 @@ function dibujaConfig() {
     txt(i < ult ? `◀ ${b} ▶` : b, i < ult ? PW * 0.78 : PW / 2, y, { tam: i < ult ? 1.2 : 2.5, col: sel ? (i < ult ? '#ffe066' : DEGRADADO.fuego) : '#c8c8e0', alinea: i < ult ? 'der' : 'centro', sombra: i === ult });
     if (i === 2) txt(AYUDA_MODO[J.modoJuego], PW * 0.78, y + 13 * U, { col: '#9a9aba', alinea: 'der' });
   });
-  txt({ teclado: 'FLECHAS ELEGIR · ESPACIO ACEPTAR · ESC VOLVER', mando: 'CRUCETA ELEGIR · A ACEPTAR · B VOLVER', tactil: 'CRUCETA ELEGIR · DISPARA ACEPTAR · SALTA VOLVER' }[Entrada.control], PW / 2, PH - 16 * U, { col: '#a0a0c8', alinea: 'centro' });
+  txt({ teclado: 'FLECHAS ELEGIR · ESPACIO ACEPTAR · ESC VOLVER', mando: 'CRUCETA ELEGIR · A ACEPTAR · B VOLVER', tactil: 'FLECHAS ELEGIR · DISPARA ACEPTAR · SALTA VOLVER' }[Entrada.control], PW / 2, PH - 16 * U, { col: '#a0a0c8', alinea: 'centro' });
 }
 
 function pasoAzar() {
@@ -1295,7 +1295,7 @@ function dibujaElegir() {
       g.drawImage(cara, cx, y0 + 16 * U, cara.width * s, h);
     });
   });
-  txt({ teclado: 'FLECHAS ELEGIR · ESPACIO COGER · ESC DESHACER', mando: 'CRUCETA ELEGIR · A COGER · B DESHACER', tactil: 'CRUCETA ELEGIR · DISPARA COGER · SALTA DESHACER' }[Entrada.control], PW / 2, PH - 16 * U, { col: '#a0a0c8', alinea: 'centro' });
+  txt({ teclado: 'FLECHAS ELEGIR · ESPACIO COGER · ESC DESHACER', mando: 'CRUCETA ELEGIR · A COGER · B DESHACER', tactil: 'FLECHAS ELEGIR · DISPARA COGER · SALTA DESHACER' }[Entrada.control], PW / 2, PH - 16 * U, { col: '#a0a0c8', alinea: 'centro' });
 }
 
 function pasoFin() {

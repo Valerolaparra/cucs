@@ -13,16 +13,28 @@ const cv = document.getElementById('juego');
 const g = cv.getContext('2d');
 let PW = 1280, PH = 720, U = 3;   // tamaño de la pantalla en píxeles y unidad de la interfaz
 
+// El tamaño visible de verdad: en el móvil la barra del navegador y Firefox hacen que innerWidth/innerHeight mientan a veces
+function tamanoVisible() {
+  const vv = window.visualViewport, de = document.documentElement;
+  const W = Math.round(Math.min(vv ? vv.width : Infinity, innerWidth || Infinity, de.clientWidth || Infinity));
+  const H = Math.round(Math.min(vv ? vv.height : Infinity, innerHeight || Infinity, de.clientHeight || Infinity));
+  return [W > 0 && W < Infinity ? W : 1280, H > 0 && H < Infinity ? H : 720];
+}
 function ajustaPantalla() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  let w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), [vw, vh] = tamanoVisible();
+  let w = Math.round(vw * dpr), h = Math.round(vh * dpr);
   const max = 1920 * 1080;                       // más no hace falta y el móvil lo agradece
   if (w * h > max) { const f = Math.sqrt(max / (w * h)); w = Math.round(w * f); h = Math.round(h * f); }
   cv.width = PW = w; cv.height = PH = h;
-  cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
+  cv.style.width = vw + 'px'; cv.style.height = vh + 'px';
   U = Math.max(1, Math.round(Math.min(PW / 480, PH / 270)));
+  const t = document.getElementById('tactil'); if (t) { t.style.width = vw + 'px'; t.style.height = vh + 'px'; }
+  scrollTo(0, 0);
 }
 addEventListener('resize', ajustaPantalla);
+addEventListener('orientationchange', () => [100, 400, 1000].forEach(ms => setTimeout(ajustaPantalla, ms)));
+if (window.visualViewport) visualViewport.addEventListener('resize', ajustaPantalla);
+addEventListener('load', () => [0, 300, 1000].forEach(ms => setTimeout(ajustaPantalla, ms)));
 ajustaPantalla();
 
 // ---------------------------------------------------------------------
@@ -103,6 +115,7 @@ const Entrada = (() => {
   }
   function actualiza() {
     const v = new Set(tactil);
+    for (const a of toques) v.add(a);   // un toque muy corto (pulsa y suelta entre dos fotogramas) cuenta como pulsado un fotograma
     for (const c of [...teclasAbajo, ...teclasToque]) (TECLAS_ACCION[c] || []).forEach(a => v.add(a));
     const pulsadasToque = new Set();
     for (const c of teclasToque) (TECLAS_ACCION[c] || []).forEach(a => pulsadasToque.add(a));
@@ -114,6 +127,7 @@ const Entrada = (() => {
     for (const a of v) if (!antes.has(a)) nuevas.add(a);
     toques.clear();
     ahora.clear(); for (const a of v) ahora.add(a);
+    for (const a of toques) ahora.add(a);
     antes = v;
   }
   return {
@@ -176,16 +190,23 @@ const Tactil = (() => {
     document.body.appendChild(capa);
     const girar = document.createElement('div'); girar.id = 'girar'; girar.innerHTML = 'GIRA EL MÓVIL<br>PARA JUGAR<br>↻';
     document.body.appendChild(girar);
+    // cada botón responde a pointer events y, por si algún navegador del móvil no los manda bien, también a touch events
     capa.querySelectorAll('button').forEach(b => {
       const acc = b.dataset.a.split(',');
-      b.addEventListener('pointerdown', e => {
+      let dentro = 0;
+      const pulsa = e => {
         e.preventDefault(); e.stopPropagation(); iniciaAudio(); Entrada.usa('tactil');
-        if (acc[0] === 'pantalla') { pantallaCompleta(); return; }
-        try { b.setPointerCapture(e.pointerId); } catch (_) {}
+        if (acc[0] === 'pantalla') return;   // la pantalla completa va al soltar (Chrome solo la deja ahí)
+        dentro++;
         b.classList.add('on'); acc.forEach(a => { Entrada.tactil.add(a); Entrada.toques.add(a); });
-      });
-      const suelta = () => { b.classList.remove('on'); acc.forEach(a => Entrada.tactil.delete(a)); };
-      b.addEventListener('pointerup', suelta); b.addEventListener('pointercancel', suelta); b.addEventListener('lostpointercapture', suelta);
+      };
+      const suelta = e => { if (e && e.cancelable) e.preventDefault(); dentro = 0; b.classList.remove('on'); acc.forEach(a => Entrada.tactil.delete(a)); };
+      b.addEventListener('pointerdown', pulsa);
+      b.addEventListener('touchstart', pulsa, { passive: false });
+      b.addEventListener('pointerup', suelta); b.addEventListener('pointercancel', suelta);
+      b.addEventListener('touchend', suelta, { passive: false }); b.addEventListener('touchcancel', suelta);
+      b.addEventListener('contextmenu', e => e.preventDefault());
+      if (acc[0] === 'pantalla') b.addEventListener('pointerup', () => pantallaCompleta());
     });
     if (!(document.fullscreenEnabled || document.webkitFullscreenEnabled)) capa.querySelector('[data-a=pantalla]').style.display = 'none';
   }
