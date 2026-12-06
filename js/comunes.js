@@ -328,6 +328,11 @@ Object.assign(OBJETOS, {
       if (o.t % 15 === 0) chasquido(0.05, 0.05, 400);
     },
     dibuja(o) {
+      if (!o.rodando && imagenArma('moco')) {   // en el aire tiembla como una gelatina
+        const k = Math.sin(o.t / 2.6), t = 13 * (1 + 0.14 * Math.sin(o.t / 4.3));
+        enMundo(o.x, o.y - 1, () => { g.scale(1 + 0.24 * k, 1 - 0.2 * k); pintaImg('moco', t); }, Math.atan2(o.vy, o.vx) * 0.3);
+        return;
+      }
       if (enMundoImg('moco', o.x, o.y - 1, 13, o.rodando ? o.t * 0.25 * o.dir : 0)) return;
       enMundo(o.x, o.y, () => {
         const s = 1 + Math.sin(o.t / 4) * 0.08;

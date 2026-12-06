@@ -106,7 +106,7 @@ const Entrada = (() => {
       if (x < -0.5) v.add('izq'); if (x > 0.5) v.add('der');
       if (y < -0.5) v.add('arr'); if (y > 0.5) v.add('aba');
       if (Math.abs(x2) > 0.25) pan.x += x2; if (Math.abs(y2) > 0.25) pan.y += y2;
-      if (algo || Math.abs(x) > 0.5 || Math.abs(y) > 0.5) usa('mando');
+      if (algo || Math.abs(x) > 0.5 || Math.abs(y) > 0.5) { usa('mando'); iniciaAudio(); }
     }
   }
   function usa(que) {
@@ -197,7 +197,8 @@ const Tactil = (() => {
       const pulsa = e => {
         e.preventDefault(); e.stopPropagation(); iniciaAudio(); Entrada.usa('tactil');
         if (acc[0] === 'pantalla') return;   // la pantalla completa va al soltar (Chrome solo la deja ahí)
-        dentro++;
+        // pointerdown y touchstart llegan los dos para el mismo dedo: el segundo no es otra pulsación
+        if (dentro++ > 0) return;
         b.classList.add('on'); acc.forEach(a => { Entrada.tactil.add(a); Entrada.toques.add(a); });
       };
       const suelta = e => { if (e && e.cancelable) e.preventDefault(); dentro = 0; b.classList.remove('on'); acc.forEach(a => Entrada.tactil.delete(a)); };

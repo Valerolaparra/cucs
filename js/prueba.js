@@ -20,7 +20,7 @@ const Prueba = {
     }
     if (this.pulsa > 0) { teclasAbajo.add('Space'); if (--this.pulsa === 0) teclasAbajo.delete('Space'); else if (this.pulsa === 44 || ARMA[id].tipo !== 'carga') teclasToque.add('Space'); }
     if (this.otra > 0 && --this.otra === 0) {
-      const o = id === 'masaje' ? (PARAMS.has('companero') ? c.eq.cucs.find(x => x !== c && x.vida > 0) : c) : J.cucs.find(o => o.eq !== c.eq && o.vida > 0);
+      const o = id === 'masaje' ? (PARAMS.has('companero') ? c.eq.cucs.find(x => x !== c && x.vida > 0) : c) : J.cucs.filter(o => o.eq !== c.eq && o.vida > 0).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
       if (J.cursor && o) {
         if (id === 'grua' && J.cursor.presa) { J.cursor.x = clamp(o.x + 260, 50, MW - 50); J.cursor.y = 150; }
         else { J.cursor.x = o.x; J.cursor.y = o.y - (id === 'masaje' || id === 'grua' ? 30 : +(PARAMS.get('alto') ?? 120)); if (id === 'grua') this.otra = 20; }
@@ -88,3 +88,21 @@ if (PARAMS.get('prueba') === 'saltos') Prueba.paso = function () {
 if (PARAMS.has('prende')) { const o = Prueba.paso.bind(Prueba); Prueba.paso = function (i) { o(i); if (J.fase !== 'pantalla' && J.faseT === +PARAMS.get('prende')) for (const b of J.obj) if (b.tipo === 'bombona') OBJETOS.bombona.explosion(b); }; }
 // ?paraguas=1: el que juega abre el paraguas al empezar (para ver cómo cae con el muelle)
 if (PARAMS.has('paraguas')) { const o = Prueba.paso.bind(Prueba); Prueba.paso = function (i) { o(i); if (J.fase === 'turno' && J.faseT === 2) J.actual.paraguas = true; }; }
+// ?revienta=N: N fotogramas después de disparar vuelve a pulsar (la Salida explota en el aire)
+if (PARAMS.has('revienta')) { const o = Prueba.paso.bind(Prueba); Prueba.paso = function (i) { o(i); if (J.fase === 'retirada' && J.faseT === +PARAMS.get('revienta')) teclasToque.add('Space'); if (J.obj.some(b => b.tipo === 'coet') && !this.visto) { this.visto = true; this.t0 = J.t; } }; }
+// ?prueba=manos: todos los personajes en fila apuntando con el arma del equipo (para revisar cómo la cogen)
+if (PARAMS.get('prueba') === 'manos') { Prueba.paso = function () { if (J.pantalla !== 'partida' || !J.cucs) return; poseDe = () => 'apunta0';
+  J.cucs.forEach((c, i) => { c.x = 300 + i * 70; c.y = Terreno.sueloBajo(300 + i * 70, 0); c.vx = c.vy = 0; c.estado = 'suelo'; c.congelado = true; c.dir = 1; c.angulo = -20; });
+  J.cam.x = 300 + J.cucs.length * 35; J.cam.y = J.cucs[0].y - 60; J.reloj = 99; J.equipos.forEach(e => { e.arma = PARAMS.get('arma') || 'coet'; });
+}; }
+// ?prueba=migas: pega trocitos sueltos junto a un agujero y comprueba que desaparecen (los grandes no)
+if (PARAMS.get('prueba') === 'migas') Prueba.paso = function () {
+  if (J.pantalla !== 'partida' || J.registro) return;
+  const cuenta = (x, y, w, h) => { let n = 0; for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) n += Terreno.mascara[j * MW + i] ? 1 : 0; return n; };
+  const bloque = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').fillStyle = '#888'; c.getContext('2d').fillRect(0, 0, w, h); return c; };
+  const x = 900, y = 120;
+  Terreno.pega(bloque(10, 10), x + 25, y, 0); Terreno.pega(bloque(40, 40), x - 40, y, 0);
+  const antes = [cuenta(x + 15, y - 10, 20, 20), cuenta(x - 65, y - 25, 50, 50)];
+  Terreno.agujero(x, y, 20, false);
+  J.registro = { antes, despues: [cuenta(x + 15, y - 10, 20, 20), cuenta(x - 65, y - 25, 50, 50)] };
+};

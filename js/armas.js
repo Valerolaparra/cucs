@@ -9,7 +9,7 @@
 const G = 0.2;   // gravedad (unidades por fotograma al cuadrado)
 
 const ARMAS = [
-  { id: 'coet', nombre: 'COET', tipo: 'carga', municion: Infinity, desc: 'EXPLOTA EN UNA PALMERA DE CHISPAS QUE QUEMAN. EL VIENTO LO DESVÍA.' },
+  { id: 'coet', nombre: 'SALIDA', tipo: 'carga', municion: Infinity, desc: 'COHETE QUE EXPLOTA EN UNA PALMERA DE CHISPAS. PULSA DISPARA OTRA VEZ PARA EXPLOTARLO EN EL AIRE.' },
   { id: 'trodebac', nombre: 'TRO DE BAC', tipo: 'carga', municion: Infinity, desc: 'SE LANZA Y EXPLOTA AL TOCAR EL SUELO.' },
   { id: 'traca', nombre: 'TRACA', tipo: 'carga', municion: 3, desc: 'EXPLOTA Y SUELTA UNA RISTRA DE PETARDOS.' },
   { id: 'masclet', nombre: 'MASCLET', tipo: 'deja', municion: 2, desc: 'DÉJALO Y CORRE. EXPLOTA A LOS 5 SEGUNDOS.' },
@@ -526,6 +526,8 @@ function pasoObjetos() {
   for (const o of [...J.obj]) {
     if (o.muerto) continue;
     if (!LANZADOS.has(o.tipo)) { OBJETOS[o.tipo].paso(o); continue; }
+    // la Salida (coet): volver a pulsar dispara la palmera donde esté (se mira en cada fotograma, no en cada paso lento)
+    if (o.tipo === 'coet' && o.t > 8 && J.actual === o.dueño && Entrada.pulsa('fuego')) { palmeraCoet(o.x, o.y); o.muerto = true; continue; }
     o.acum = (o.acum ?? 1) + LENTO;
     while (o.acum >= 1 && !o.muerto) {
       o.acum -= 1; o.ax = o.x; o.ay = o.y;
@@ -544,7 +546,7 @@ const IMG_ARMA = {};
 for (const id in (typeof ARMAS_IMG_TAM !== 'undefined' ? ARMAS_IMG_TAM : {})) { const im = new Image(); im.src = (typeof ARMAS_IMG_DATOS !== 'undefined' && ARMAS_IMG_DATOS[id]) || 'img/armas/' + id + '.png'; IMG_ARMA[id] = im; }
 // t: lado mayor en unidades del mundo · rot: giro para que apunte a la derecha · abajo: apoyado por la base
 const SPEC_IMG = {
-  coet: { t: 32, rot: 0.75 }, trodebac: { t: 14 }, traca: { t: 24 }, petardo: { t: 12 }, masclet: { t: 32, rot: -0.71 },
+  coet: { t: 30, rot: 0.75, mano: -0.12 }, trodebac: { t: 14 }, traca: { t: 24 }, petardo: { t: 12 }, masclet: { t: 32, rot: -0.71 },
   escopeta: { t: 30, rot: 0.62 }, avion: { t: 76 }, pelota: { t: 21 }, mierda: { t: 20, abajo: true }, carro: { t: 40, abajo: true },
   punyo: { t: 22 }, patada: { t: 24 }, alcantarilla: { t: 30 }, extintor: { t: 28 }, manguera: { t: 24 }, pale: { t: 28 },
   martillo: { t: 28 }, pasar: { t: 22 }, toalla: { t: 24 }, lapida: { t: 34, abajo: true },
@@ -567,8 +569,9 @@ function dibujoArma(id, extra = 0, modo = 'mundo') {
   if (im && sp) {
     const t = modo === 'icono' ? 22 : sp.t, s = t / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * s, h = im.naturalHeight * s;
     g.save();
+    if (modo === 'mano' && sp.mano !== undefined) g.translate(t * sp.mano, 0);   // a lo largo del brazo
     if (modo !== 'icono' && sp.rot) g.rotate(sp.rot);
-    if (modo === 'mano') g.translate(t * 0.18, 0);
+    if (modo === 'mano' && sp.mano === undefined) g.translate(t * 0.18, 0);
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.drawImage(im, -w / 2, sp.abajo && modo !== 'icono' ? -h : -h / 2, w, h);
     // la mierda pisada parpadea en rojo

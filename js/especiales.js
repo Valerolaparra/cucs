@@ -19,7 +19,7 @@ const ESPECIALES = [
   { id: 'masaje', de: 'silver', nombre: 'MASAJE', tipo: 'objetivo', desc: 'CURA 40 A UNO DE TU EQUIPO.' },
   { id: 'alarma', de: 'heman', nombre: 'ALARMA DE INCENDIO', tipo: 'accion', desc: 'TODOS LOS RIVALES SALTAN DEL SUSTO.' },
   { id: 'pantallazo', de: 'jaume', nombre: 'PANTALLAZO AZUL', tipo: 'accion', desc: 'EL SIGUIENTE EQUIPO PIERDE EL TURNO.' },
-  { id: 'cerveza', de: 'pirul', nombre: 'BOTE DE CERVEZA', tipo: 'carga', desc: 'AGITADO. REVIENTA CUANDO TÚ DIGAS Y SUELTA MÁS BOTES.' },
+  { id: 'cerveza', de: 'pirul', nombre: 'SELECCIÓN DE BIRRAS', tipo: 'carga', desc: 'LATA, BOTELLÍN Y TERCIO, BIEN AGITADOS. REVIENTAN UNO TRAS OTRO CUANDO TÚ DIGAS.' },
   { id: 'cubitos', de: 'prosikito', nombre: 'CUBITOS DE HIELO', tipo: 'apunta', desc: 'DIEZ CUBITOS SEGUIDOS. CADA UNO QUITA 7.' },
   { id: 'desaparece', de: 'salva', nombre: 'DESAPARECE', tipo: 'usa', desc: 'INVISIBLE E INTOCABLE HASTA SU TURNO.' },
   { id: 'perreo', de: 'concu', nombre: 'PERREO', tipo: 'accion', desc: 'LOS DE CERCA BAILAN Y PIERDEN EL TURNO.' },
@@ -34,11 +34,11 @@ ICONO_DE.cerveza = 'cerveza';
 // Munición: la especial propia vale una vez por partida; las de las cajas son del equipo
 function quedan(c, id) {
   const a = ARMA[id], m = c.eq.municion[id] || 0;
-  return a.especial ? m + (a.de === c.id && !c.especialUsado ? 1 : 0) : m;
+  return a.especial ? m + (a.de === c.id && !c.especialUsado && J.especialesListos !== false ? 1 : 0) : m;
 }
 function gasta(c, id) {
   const a = ARMA[id];
-  if (a.especial && a.de === c.id && !c.especialUsado) { c.especialUsado = true; return; }
+  if (a.especial && a.de === c.id && !c.especialUsado && J.especialesListos !== false) { c.especialUsado = true; return; }
   if (c.eq.municion[id] !== Infinity) c.eq.municion[id] = Math.max(0, (c.eq.municion[id] || 0) - 1);
 }
 function listaArmas(c) { return ARMAS.filter(a => a.tipo !== 'pronto' && (!a.especial || quedan(c, a.id) > 0)); }
@@ -89,6 +89,20 @@ const HUMO_TURNOS = 3;   // turnos que se queda el humo de la moto
 function sueltaSegura(x, y) {
   if (x < 10 || x > MW - 10) return false;
   return [-8, 0, 8].every(d => { for (let yy = Math.max(0, Math.round(y)); yy < AGUA_Y; yy += 2) if (Terreno.solido(x + d, yy)) return true; return false; });
+}
+// Selección de birras de Pirul
+const BIRRAS = [
+  { id: 'lata', grito: '¡GLUP!' },
+  { id: 'botellin', grito: '¡CHIN CHIN!', vidrio: '#6b3a12', brillo: '#a8682c', etiqueta: '#e8c040', alto: 15 },
+  { id: 'tercio', grito: '¡SALUT!', vidrio: '#1f6a2a', brillo: '#4fa25a', etiqueta: '#e84a3a', alto: 19 },
+];
+function dibujoBotella(b) {
+  const h = b.alto, w = 6, cu = h * 0.32;
+  RR(-w / 2 - 1, -h / 2 - 1, w + 2, h - cu + 2, '#1a0f1f'); RR(-1.8 - 1, -h / 2 - cu - 1, 3.6 + 2, cu + 2, '#1a0f1f');
+  RR(-w / 2, -h / 2, w, h - cu, b.vidrio); RR(-1.8, -h / 2 - cu, 3.6, cu, b.vidrio);
+  RR(-w / 2 + 1, -h / 2 + 1, 1.2, h - cu - 2, b.brillo);
+  RR(-w / 2, -h / 2 + (h - cu) * 0.3, w, (h - cu) * 0.38, b.etiqueta);
+  RR(-2.2, -h / 2 - cu - 1.5, 4.4, 1.8, '#d8d8e0');
 }
 const ESP = {
   moto(c) {
@@ -178,7 +192,12 @@ const ESP = {
   },
   cerveza(c, f, hx, hy, dx, dy) {
     const v = 3 + f * 14;
-    J.obj.push({ tipo: 'cerveza', x: hx, y: hy, vx: dx * v, vy: dy * v, r: 4, fisica: true, t: 0, activo: true, camara: true, rot: 0, dueño: c, mecha: Math.round(mechaDe(c.eq, 'cerveza') * 60 * LENTO) });
+    // la selección: una lata, un botellín y un tercio, en abanico y reventando uno detrás de otro
+    const m = Math.round(mechaDe(c.eq, 'cerveza') * 60 * LENTO), a = Math.atan2(dy, dx);
+    BIRRAS.forEach((b, k) => {
+      const ak = a + (k - 1) * 0.13, vk = v * (1 - 0.06 * Math.abs(k - 1));
+      J.obj.push({ tipo: 'cerveza', birra: b.id, x: hx, y: hy, vx: Math.cos(ak) * vk, vy: Math.sin(ak) * vk, r: 4, fisica: true, t: 0, activo: true, camara: k === 1, rot: 0, dueño: c, mecha: m + k * 14 });
+    });
     SONIDO.aire(); chasquido(0.2, 0.15, 3000, null, null, 'highpass');
     return 'retirada';
   },
@@ -321,7 +340,8 @@ Object.assign(OBJETOS, {
         o.vx = Math.cos(na) * vel; o.vy = Math.sin(na) * vel;
         const falta = Math.hypot(o.tx - o.x, o.ty - o.y);
         // la bola va creciendo poco a poco según se acerca a la diana
-        o.r = Math.max(o.r, FORCA_R[0] + (FORCA_R[1] - FORCA_R[0]) * clamp(2 * (1 - falta / o.d0), 0, 1));   // crece rápido: a mitad de camino ya está gorda
+        if (!o.rMax) o.rMax = FORCA_R[1] * (1 + 4 * clamp((o.d0 - 250) / 900, 0, 1));   // lanzada lejos acaba 5 veces más gorda
+        o.r = Math.max(o.r, FORCA_R[0] + (o.rMax - FORCA_R[0]) * clamp(2 * (1 - falta / o.d0), 0, 1));   // crece rápido: a mitad de camino ya está gorda
         if (falta < 8) { this.revienta(o); return; }
         if (o.t > 600) o.ty = AGUA_Y + 50;   // si da vueltas sin llegar, que caiga
       }
@@ -335,7 +355,7 @@ Object.assign(OBJETOS, {
       particula({ tipo: 'chispa', x: o.x + rnd(-o.r, o.r) * 0.6, y: o.y + rnd(-o.r, o.r) * 0.6, vx: -o.vx * 0.3, vy: -o.vy * 0.3, r: rnd(1, 2.5), vida: 20, col: pick(['#ffffff', '#bfefff', '#6fcfff']) });
     },
     revienta(o) {
-      explota(o.x, o.y, 90, 70, { texto: '¡FORÇA!' });
+      explota(o.x, o.y, Math.max(90, o.r * 2), 70, { texto: '¡FORÇA!' });   // cuanto más gorda, más agujero
       for (let k = 0; k < 40; k++) { const a = rnd(0, 6.28), v = rnd(3, 9); particula({ tipo: 'chispa', x: o.x, y: o.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rnd(1.5, 3), vida: rnd(20, 40), col: pick(['#ffffff', '#bfefff', '#6fcfff']) }); }
       o.muerto = true;
     },
@@ -421,12 +441,18 @@ Object.assign(OBJETOS, {
           chasquido(0.1, 0.2, 2000); rotulo('¡SUELTA!', p.x, p.y - 90, { tam: 1.5, col: '#ffe070', vida: 50 });
         }
       } else {
-        o.hy -= 8; if (o.hy < J.cam.y - 900 || o.t > 900) o.muerto = true;
+        o.hy -= 8; if ((o.hy < J.cam.y - 900 && p.estado === 'suelo') || o.t > 900 || !vivo(p)) o.muerto = true;
       }
       if (o.t % 12 === 0 && o.fase !== 'suelta') tono(90, 90, 0.08, 'sawtooth', 0.03);
     },
     dibuja(o) {
       const [x, y] = aPantalla(o.hx, o.hy), z = Z();
+      if (o.fase !== 'baja' && o.fase !== 'suelta') {   // marca dónde va a caer
+        const [mx, my] = aPantalla(o.dx, Terreno.sueloBajo(o.dx, o.dy));
+        g.globalAlpha = 0.75 + 0.25 * Math.sin(o.t / 5); g.strokeStyle = '#ffd23f'; g.lineWidth = 3 * z;
+        g.beginPath(); g.ellipse(mx, my, 18 * z, 5 * z, 0, 0, 7); g.stroke();
+        g.beginPath(); g.moveTo(mx - 8 * z, my - 14 * z); g.lineTo(mx, my - 4 * z); g.lineTo(mx + 8 * z, my - 14 * z); g.stroke(); g.globalAlpha = 1;
+      }
       g.strokeStyle = '#2a2a30'; g.lineWidth = Math.max(1.5, 2 * z); g.beginPath(); g.moveTo(x, -10); g.lineTo(x, y); g.stroke();
       enMundo(o.hx, o.hy, () => {
         if (pintaImg('gancho', 30)) return;
@@ -464,14 +490,17 @@ Object.assign(OBJETOS, {
       if (o.t % 3 === 0) particula({ tipo: 'gota', x: o.x, y: o.y - 3, vx: rnd(-0.6, 0.6), vy: rnd(-1.5, -0.4), g: 0.05, r: rnd(1, 2), vida: 25, col: pick(['#fffbe8', '#ffe9a0']) });
       if (o.t % 30 === 0) chasquido(0.05, 0.08, 4000, null, null, 'highpass');
       if (o.t >= (o.mecha || 150)) {
-        explota(o.x, o.y - 3, 42, 42, { texto: '¡GLUP!' });
-        for (let k = 0; k < 5; k++) J.obj.push({ tipo: 'botecito', x: o.x, y: o.y - 6, vx: rnd(-3.6, 3.6), vy: rnd(-7.5, -4), t: 0, rot: 0, activo: true });
+        const b = BIRRAS.find(b => b.id === o.birra) || BIRRAS[0];
+        explota(o.x, o.y - 3, 36, 30, { texto: b.grito });
+        for (let k = 0; k < 2; k++) J.obj.push({ tipo: 'botecito', x: o.x, y: o.y - 6, vx: rnd(-3.6, 3.6), vy: rnd(-7.5, -4), t: 0, rot: 0, activo: true });
         for (let i = 0; i < 20; i++) particula({ tipo: 'gota', x: o.x, y: o.y, vx: rnd(-3, 3), vy: rnd(-5, -1), g: G, r: rnd(1.5, 3), vida: 50, col: pick(['#fffbe8', '#ffd84a', '#ffe9a0']) });
         o.muerto = true;
       }
     },
     dibuja(o) {
-      dibujaArma('cerveza', o.x, o.y, o.rot);
+      if (!o.birra || o.birra === 'lata') dibujaArma('cerveza', o.x, o.y, o.rot);
+      else enMundo(o.x, o.y, () => dibujoBotella(BIRRAS.find(b => b.id === o.birra)), o.rot);
+      if (o.birra && !o.camara) return;   // la cuenta atrás solo en la del medio
       const s = Math.ceil(((o.mecha || 150) - o.t) / (60 * LENTO)), [x, y] = aPantalla(o.x, o.y - 24);
       txt(String(s), x, y - 4 * U, { tam: 1.2, col: s <= 1 ? '#ff5050' : '#ffffff', alinea: 'centro' });
     },
@@ -707,8 +736,9 @@ function recogeCaja(c, o) {
     aviso(`${c.p.nombre} SE CURA`);
   } else {
     const basicas = ['traca', 'masclet', 'avioneta', 'mierda', 'carro', 'alcantarilla', 'extintor', 'pale', 'martillo',
-      'mascleta', 'nitdelfoc', 'castillo', 'crema', 'apisonadora', 'bombona', 'petardobomba', 'taladro', 'escalera', 'paraguas', 'patinete', 'wallapop', 'ladrillos', 'dron', 'muelle'];
-    const r = Math.random(), id = r < 0.1 ? pick(['caloret', 'dana']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
+      'mascleta', 'castillo', 'crema', 'apisonadora', 'bombona', 'taladro', 'escalera', 'paraguas', 'patinete', 'wallapop', 'ladrillos', 'dron', 'muelle',
+      'cuquis', 'ratolines', 'splinter'];
+    const r = Math.random(), id = r < 0.1 ? pick(['caloret', 'dana', 'ximobayo', 'nitdelfoc', 'petardobomba']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
     c.eq.municion[id] = (c.eq.municion[id] || 0) + 1;
     rotulo(ARMA[id].nombre, c.x, c.y - ALTO_CUC - 24, { col: ARMA[id].especial ? '#ffd23f' : '#ffffff', tam: 1.5, vida: 90 });
     aviso(`LOS ${c.eq.nombre} TIENEN ${ARMA[id].nombre}`);

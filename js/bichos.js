@@ -1,0 +1,281 @@
+'use strict';
+// =====================================================================
+//  ARMAS NUEVAS (2026-12-06): ratolines, cuquis, Splinter y Ximo Bayo.
+//  Al final: grupos del menú y orden de destrucción (para los modos normal y progresivo).
+// =====================================================================
+
+const BICHOS = [
+  { id: 'ratolines', nombre: 'RATOLINES', tipo: 'usa', municion: 1, desc: 'SUELTA 5 RATONES QUE CORREN COMO LOCOS. CADA MORDISCO QUITA 10.' },
+  { id: 'cuquis', nombre: 'CUQUIS', tipo: 'usa', municion: 1, desc: 'SUELTA 10 CUCARACHAS. TODO EL QUE PILLAN PEGA UN BOTE DEL SUSTO.' },
+  { id: 'splinter', nombre: 'SPLINTER', tipo: 'objetivo', municion: 1, desc: 'APUNTA A ALGUIEN: UNA RATA SENSEI VA CAVANDO HASTA ÉL Y LE ARREA CON EL PALO.' },
+  { id: 'ximobayo', nombre: 'XIMO BAYO', tipo: 'accion', municion: 0, super: true, desc: 'LUCES, MÚSICA Y PASTILLAS DE COLORES QUE CAEN DEL CIELO. Y EXPLOTAN.' },
+];
+for (const a of BICHOS) { ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG[a.id] = { t: 26 }; }
+
+// ---------------------------------------------------------------------
+//  Música de discoteca para Ximo Bayo (propia, estilo makina, sin archivos)
+// ---------------------------------------------------------------------
+// La canción de verdad solo si alguien la pone en musica/ (herramientas/ximo_8bit.sh la prepara).
+// publicar.sh no copia esa carpeta, así que en la web suena siempre el tema propio.
+// ?ximo=original usa la grabación sin pasar a 8 bits.
+const XimoAudio = {
+  inicio: 0, pistas: {},
+  carga(n) { const a = new Audio(`musica/${n}.mp3`); a.preload = 'auto'; a.loop = true; a.volume = 0.8; a.addEventListener('error', () => { delete this.pistas[n]; }); this.pistas[n] = a; },
+  elige() { const a = this.pistas[PARAMS.get('ximo') === 'original' ? 'ximo' : 'ximo_8bit'] || this.pistas.ximo; return a && a.readyState >= 2 ? a : null; },
+  para() { for (const a of Object.values(this.pistas)) a.pause(); },
+};
+{ const carga = () => { if (XimoAudio.cargado) return; XimoAudio.cargado = true; XimoAudio.carga('ximo_8bit'); XimoAudio.carga('ximo'); };
+  for (const ev of ['keydown', 'pointerdown', 'touchstart']) addEventListener(ev, carga, { once: true }); setTimeout(carga, 4000); }
+TEMAS.ximoAudio = { lead: '.', bajo: '.', bateria: '.', bpm: 140, silencio: true };
+TEMAS.ximo = {
+  bpm: 140,
+  lead: 'A4 A4 C5 A4 E5 A4 D5 C5  A4 A4 C5 A4 G5 E5 D5 C5  F4 F4 A4 F4 C5 F4 D5 C5  G4 G4 B4 G4 D5 - B4 -  ' +
+        'A5 - E5 A5 - E5 G5 E5  F5 - C5 F5 - C5 E5 C5  D5 - A4 D5 - A4 C5 A4  B4 - G#4 B4 E5 - - -',
+  bajo: '. A2 . A2 . A2 . A2  . A2 . A2 . A2 . A2  . F2 . F2 . F2 . F2  . G2 . G2 . G2 . G2  ' +
+        '. A2 . A2 . A2 . A2  . F2 . F2 . F2 . F2  . D2 . D2 . D2 . D2  . E2 . E2 . E2 . E2',
+  bateria: 'k h k h k h k h',
+};
+for (const t of [TEMAS.ximo, TEMAS.ximoAudio]) { t.leadN = trocea(t.lead); t.bajoN = trocea(t.bajo); t.batN = trocea(t.bateria); t.largo = t.leadN.length; }
+
+const XIMO_FRASES = ['¡BOMBAS! ¡BOMBAS!', '¡HU! ¡HA!', '¡ESTA SÍ! ¡ESTA NO!', '¡ASÍ ME GUSTA A MÍ!'];
+const XIMO_DURA = 900, XIMO_PASTILLAS = 72,   // 72 = un 20% más que antes; se reparten por toda la duración
+      XIMO_COLORES = ['#ff3a8a', '#3ad0ff', '#ffe066', '#7aff6a', '#c86aff', '#ff9f1c'];
+
+Object.assign(ESP, {
+  cuquis(c) {
+    for (let k = 0; k < 10; k++) J.obj.push({ tipo: 'raton', cuqui: true, sustos: new Set(), x: c.x + c.dir * 14, y: c.y - 6, vx: rnd(-2.5, 2.5), vy: rnd(-4.5, -2), r: 3, dir: Math.random() < 0.5 ? -1 : 1, t: -k * 4, cambia: 20 + rnd(0, 50), dueño: c, activo: true, camara: k === 0 });
+    rotulo('¡CUQUIS!', c.x, c.y - ALTO_CUC - 24, { tam: 1.5, col: '#c08040', vida: 60 });
+    c.accion = { pose: 'punyo0', t: 14 };
+    for (let k = 0; k < 6; k++) chasquido(0.03, 0.05, 5000, AC ? AC.currentTime + k * 0.05 : null);
+    return 'retirada';
+  },
+  ratolines(c) {
+    for (let k = 0; k < 5; k++) J.obj.push({ tipo: 'raton', x: c.x + c.dir * 14, y: c.y - 6, vx: rnd(-2, 2), vy: rnd(-4, -2), r: 4, dir: Math.random() < 0.5 ? -1 : 1, t: -k * 6, cambia: 30 + rnd(0, 60), dueño: c, activo: true, camara: k === 0 });
+    rotulo('¡RATOLINES!', c.x, c.y - ALTO_CUC - 24, { tam: 1.5, col: '#d0d0e0', vida: 60 });
+    c.accion = { pose: 'punyo0', t: 14 };
+    for (let k = 0; k < 5; k++) tono(1800 + k * 150, 2400, 0.05, 'square', 0.03, AC ? AC.currentTime + k * 0.06 : null);
+    return 'retirada';
+  },
+  splinter(c, k) {
+    // va a por el personaje más cercano a la diana (si no hay nadie cerca, al sitio marcado)
+    let obj = null, mejor = 140;
+    for (const o of J.cucs) if (o !== c && vivo(o)) { const d = Math.hypot(o.x - k.x, o.y - ALTO_CUC / 2 - k.y); if (d < mejor) { mejor = d; obj = o; } }
+    J.obj.push({ tipo: 'rata', x: c.x + c.dir * 16, y: c.y, vx: 0, vy: 0, r: 7, dir: c.dir, t: 0, obj, tx: k.x, ty: k.y, dueño: c, activo: true, camara: true });
+    rotulo(obj ? `¡A POR ${obj.p.nombre}!` : '¡A POR ÉL!', c.x, c.y - ALTO_CUC - 24, { tam: 1.5, col: '#e8b0b8', vida: 70 });
+    return 'retirada';
+  },
+  ximobayo(c) {
+    // si en la carpeta musica/ está la canción (no se publica), suena esa y el efecto dura lo que ella; si no, el tema propio
+    const au = XimoAudio.elige(), conAudio = !!(au && Musica.activa && isFinite(au.duration));
+    const dura = conAudio ? Math.round((au.duration - XimoAudio.inicio) * 60) : XIMO_DURA;
+    J.obj.push({ tipo: 'ximo', x: J.cam.x, y: J.cam.y, t: 0, dura, sigPastilla: 0, musica: Musica.actual, frase: 0, activo: true });
+    if (conAudio) { Musica.toca('ximoAudio'); au.currentTime = XimoAudio.inicio; au.play().catch(() => Musica.toca('ximo')); }
+    else Musica.toca('ximo');
+    titulo('¡XIMO BAYO!', XIMO_COLORES[0]);
+    return 'retirada';
+  },
+});
+
+function dibujoCuqui(o, pata) {
+  enMundo(o.x, o.y, () => {
+    g.scale(1.5, 1.5);
+    g.strokeStyle = '#2a1608'; g.lineWidth = 0.9; g.beginPath();
+    for (const [lx, s] of [[-3, 1], [0, -1], [3, 1]]) { g.moveTo(lx, -2.5); g.lineTo(lx - 1.5 + s * pata, 0.5); }
+    g.moveTo(5, -4); g.quadraticCurveTo(9, -9, 12, -7 + pata * 0.5); g.moveTo(5, -4); g.quadraticCurveTo(8, -8, 11, -9); g.stroke();
+    elipse(0, -3.5, 5.6, 3, '#2a1608'); elipse(0, -3.6, 4.8, 2.3, '#7a3f14'); elipse(-1, -4.4, 2.8, 0.8, '#b0682c');
+    elipse(5, -3.6, 1.8, 1.6, '#3a1e0a');
+  }, 0, o.dir);
+}
+Object.assign(OBJETOS, {
+  raton: {
+    paso(o) {
+      o.t++;
+      if (o.t < 0) return;
+      if (o.y > AGUA_Y) { chapuzon(o.x, 4); o.muerto = true; return; }
+      if (o.t > 720) { rotulo('SE HA ESCONDIDO', o.x, o.y - 14, { col: '#c0c0d0', vida: 40 }); o.muerto = true; return; }
+      const v = J.cucs.find(c => vivo(c) && !c.invisible && (o.t > 50 || c !== o.dueño) && Math.abs(c.x - o.x) < 11 && o.y > c.y - ALTO_CUC && o.y < c.y + 6);
+      if (v && o.cuqui) {   // la cucaracha no muerde: asusta, y sigue corriendo a por el siguiente
+        if (!o.sustos.has(v)) {
+          o.sustos.add(v); daña(v, 5); empuja(v, rnd(-3, 3), rnd(-8, -6));
+          rotulo(pick(['¡UNA CUCARACHA!', '¡AAAH!', '¡QUÉ ASCO!', '¡SOCORRO!']), v.x, v.y - ALTO_CUC - 30, { tam: 1.5, col: '#ff7050', vida: 60 });
+          tono(650, 900, 0.25, 'square', 0.05); J.alarma = Math.max(J.alarma || 0, 20);
+        }
+      } else if (v) {
+        daña(v, 10); habla(v, pick(['¡AY, QUE ME MUERDE!', '¡UNA RATA!', '¡QUÍTAMELO!']));
+        rotulo('¡ÑAM!', o.x, o.y - 20, { tam: 1.5, col: '#ffffff', vida: 50 });
+        tono(2200, 1200, 0.08, 'square', 0.05); o.muerto = true; return;
+      }
+      if (o.suelo) {
+        // corre como loco y cambia de dirección cuando le da la gana
+        if (--o.cambia <= 0) { o.dir = Math.random() < 0.5 ? -1 : 1; o.cambia = 25 + rnd(0, 80); }
+        if (!andaObjeto(o, o.cuqui ? 3 : 2.4, 8)) { if (Math.random() < 0.6) { o.vy = -3.2; o.vx = o.dir * 1.5; o.suelo = false; o.y -= 2; } else o.dir *= -1; }
+        if (o.t % 9 === 0) tono(3000, 3400, 0.02, 'square', 0.012);
+      } else fisicaObjeto(o, 0.15, 0.8);
+      if (o.x < -100 || o.x > MW + 100) o.muerto = true;
+    },
+    dibuja(o) {
+      if (o.t < 0) return;
+      const pata = o.suelo ? Math.sin(o.t * 0.9) * 1.5 : 0;
+      if (o.cuqui) { dibujoCuqui(o, pata); return; }
+      enMundo(o.x, o.y, () => {
+        g.scale(1.7, 1.7);
+        g.strokeStyle = '#e8a0a8'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-6, -3); g.quadraticCurveTo(-11, -9 + pata, -14, -4); g.stroke();
+        elipse(0, -4, 7, 4, '#3a3440'); elipse(0, -4, 6, 3.2, '#9a96a8');
+        elipse(6, -5, 3.5, 2.6, '#9a96a8'); elipse(9.2, -4.6, 1, 1, '#e8a0a8');
+        elipse(4, -8, 2, 2, '#e8a0a8'); RR(6.5, -6.5, 1.2, 1.2, '#14101a');
+        RR(-4 + pata, -1, 1.5, 2, '#e8a0a8'); RR(3 - pata, -1, 1.5, 2, '#e8a0a8');
+      }, 0, o.dir);
+    },
+  },
+  rata: {   // Splinter: rata sensei con bata granate y palo
+    paso(o) {
+      o.t++;
+      if (o.y > AGUA_Y) { chapuzon(o.x, 10); rotulo('¡SPLINTER SE HA PERDIDO!', o.x, AGUA_Y - 50, { tam: 1.5, col: '#e8b0b8', vida: 80 }); o.muerto = true; return; }
+      if (o.pega) {   // el golpe con el palo
+        o.pega++;
+        if (o.pega === 14 && o.obj) {
+          const v = o.obj; daña(v, 30); empuja(v, o.dir * 3.2, -3.5);
+          rotulo('¡ZAS!', v.x, v.y - ALTO_CUC - 20, { tam: 2, col: '#ffffff', vida: 60 }); habla(v, pick(['¡ESO DUELE, MAESTRO!', '¡QUÉ PALO!', '¡AU!']));
+          chasquido(0.15, 0.3, 900); J.temblor = Math.max(J.temblor, 4);
+        }
+        if (o.pega > 50) { for (let k = 0; k < 14; k++) particula({ tipo: 'humo', x: o.x + rnd(-8, 8), y: o.y - rnd(0, 24), vx: rnd(-1, 1), vy: rnd(-1, 0), r: 3, vida: 30, col: '#d8d0e0' }); o.muerto = true; }
+        return;
+      }
+      if (o.t > 1200) { rotulo('SE HA CANSADO', o.x, o.y - 30, { col: '#e8b0b8', vida: 50 }); o.muerto = true; return; }
+      const sigue = o.obj && vivo(o.obj), tx = sigue ? o.obj.x : o.tx, ty = sigue ? o.obj.y : o.ty;
+      const cava = (x, y) => { if (o.t % 3 === 0) { Terreno.agujero(x, y, 17, false); particula({ tipo: 'tierra', x, y: y - 6, vx: rnd(-2, 2), vy: rnd(-2.5, -0.5), g: G, r: 1.5, col: Terreno.esc.capas.tierra[0], vida: 30 }); } if (o.t % 8 === 0) tono(140, 120, 0.05, 'sawtooth', 0.03); };
+      o.modo = o.modo || 'baja';
+      if (o.modo === 'cae') {   // sin tierra debajo: cae (y si es al agua, se pierde)
+        o.vy = Math.min(o.vy + G, 6); o.y += o.vy;
+        if (Terreno.chocaCirculo(o.x, o.y, o.r)) { o.vy = 0; o.modo = 'baja'; o.hondo = 0; }
+        return;
+      }
+      if (o.modo === 'baja') {   // se mete en la tierra
+        o.y += 1.2; o.hondo = (o.hondo || 0) + 1.2; cava(o.x, o.y - 14);
+        if (o.hondo > 46) o.modo = 'tunel';
+        return;
+      }
+      if (o.modo === 'tunel') {   // avanza bajo tierra siguiendo el suelo, unos 34 por debajo
+        if (Math.abs(tx - o.x) < 14) { o.modo = 'sube'; return; }
+        o.dir = Math.sign(tx - o.x); o.x += o.dir * 1.4;
+        const sup = Terreno.sueloBajo(o.x, Math.max(0, o.y - 120));
+        if (sup >= AGUA_Y || sup > o.y + 60) { o.modo = 'cae'; o.vy = 0; rotulo('¡UY!', o.x, o.y - 40, { col: '#e8b0b8', vida: 40 }); return; }
+        o.y += clamp(sup + 46 - o.y, -1.2, 1.2);
+        cava(o.x + o.dir * 6, o.y - 14);
+        return;
+      }
+      if (o.modo === 'sube') {   // sale debajo de él
+        o.y -= 1.4; cava(o.x, o.y - 18);
+        if (o.y <= ty || !Terreno.chocaCirculo(o.x, o.y - 4, 5)) { o.y = Math.min(o.y, ty); o.pega = 1; o.dir = sigue ? (o.obj.x >= o.x ? 1 : -1) : o.dir; tono(400, 200, 0.1, 'square', 0.05); }
+      }
+    },
+    dibuja(o) {
+      const bote = o.suelo && !o.pega ? Math.abs(Math.sin(o.t * 0.25)) * 1.5 : 0, palo = o.pega ? Math.min(1, o.pega / 14) : 0;
+      enMundo(o.x, o.y - bote, () => {
+        g.scale(1.35, 1.35);
+        // cola
+        g.strokeStyle = '#d89098'; g.lineWidth = 2; g.beginPath(); g.moveTo(-6, -6); g.quadraticCurveTo(-18, -4, -20, -14); g.stroke();
+        // bata granate con cinturón
+        RR(-8, -28, 16, 27, '#2a0a10'); RR(-7, -27, 14, 25, '#7a1f2b'); RR(-7, -27, 4, 25, '#9a3040'); RR(-7, -14, 14, 3, '#5a3a20');
+        RR(-6, -2, 4, 3, '#8a7a6a'); RR(2, -2, 4, 3, '#8a7a6a');
+        // cabeza de rata
+        elipse(1, -34, 7, 6.5, '#2a2018'); elipse(1, -34, 6, 5.5, '#8a7a6a');
+        elipse(8, -32, 5, 3.5, '#8a7a6a'); elipse(12.5, -32.5, 1.4, 1.3, '#d89098');
+        elipse(-3, -40, 3, 3.4, '#d89098'); elipse(-3, -40, 3.6, 4, 'rgba(40,30,20,.35)');
+        RR(4, -36, 1.6, 1.6, '#14101a'); RR(3, -30, 6, 1, '#e8e0d0');
+        // bigotes y barbita blanca
+        g.strokeStyle = '#f0e8e0'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(10, -31); g.lineTo(16, -33); g.moveTo(10, -30); g.lineTo(16, -29); g.stroke();
+        elipse(6, -27, 2.5, 2, '#f0e8e0');
+        // el palo, que gira al pegar
+        g.save(); g.translate(6, -18); g.rotate(-1.3 + palo * 2.3); RR(-1, -22, 2.2, 36, '#2a1a10'); RR(-0.5, -21.5, 1.2, 35, '#c8965a'); g.restore();
+      }, 0, o.dir);
+    },
+  },
+  ximo: {   // luces de discoteca, la música y la lluvia de pastillas
+    paso(o) {
+      o.t++;
+      const z = Z(), anchoVista = PW / z;
+      if (o.t >= o.sigPastilla && o.t < o.dura - 120) {
+        o.sigPastilla += (o.dura - 120) / XIMO_PASTILLAS;
+        const x = Math.random() < 0.7 ? J.cam.x + rnd(-0.5, 0.5) * anchoVista : rnd(80, MW - 80);
+        J.obj.push({ tipo: 'pastilla', x: clamp(x, 20, MW - 20), y: J.cam.y - PH / z / 2 - 40, vx: rnd(-0.4, 0.4), vy: rnd(1, 2.5), rot: rnd(0, 6), giro: rnd(-0.15, 0.15), cols: [pick(XIMO_COLORES), pick(XIMO_COLORES)], t: 0, activo: true });
+      }
+      if (o.t % 150 === 0 && o.t < o.dura - 60) { titulo(XIMO_FRASES[o.frase % XIMO_FRASES.length], XIMO_COLORES[(o.frase + 1) % XIMO_COLORES.length], 4, 100); o.frase++; }
+      if (!Musica.activa) XimoAudio.para();   // la tecla M también la calla
+      if (o.t >= o.dura) { XimoAudio.para(); Musica.toca(o.musica && !String(o.musica).startsWith('ximo') ? o.musica : pick(PELEAS)); o.muerto = true; }
+    },
+    dibuja(o) {
+      // en pantalla: focos que giran desde una bola de espejos, y el color del fondo late con el bombo
+      const fade = Math.min(1, o.t / 30, (o.dura - o.t) / 30), beat = Math.floor(o.t / (3600 / 140 / 1));
+      const bx = PW / 2, by = PH * 0.07, R = Math.max(PW, PH) * 1.3;
+      g.save(); g.globalAlpha = fade;
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = XIMO_COLORES[beat % XIMO_COLORES.length]; g.globalAlpha = fade * (0.1 + 0.06 * Math.max(0, 1 - (o.t % 26) / 10)); g.fillRect(0, 0, PW, PH);
+      for (let k = 0; k < 8; k++) {
+        const a = o.t * 0.02 * (k % 2 ? 1 : -1.3) + k * Math.PI / 4, ab = 0.09;
+        g.globalAlpha = fade * 0.2; g.fillStyle = XIMO_COLORES[(k + beat) % XIMO_COLORES.length];
+        g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + Math.cos(a - ab) * R, by + Math.sin(a - ab) * R); g.lineTo(bx + Math.cos(a + ab) * R, by + Math.sin(a + ab) * R); g.closePath(); g.fill();
+      }
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = fade;
+      // bola de espejos
+      const rb = 16 * U;
+      g.fillStyle = '#20202a'; g.fillRect(bx - U, 0, 2 * U, by - rb);
+      g.fillStyle = '#9aa0b0'; g.beginPath(); g.arc(bx, by, rb, 0, 7); g.fill();
+      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+        if (i * i + j * j > 10) continue;
+        const brilla = (i * 7 + j * 3 + Math.floor(o.t / 4)) % 5 === 0;
+        g.fillStyle = brilla ? '#ffffff' : (i + j) % 2 ? '#c8d0e0' : '#6a7080'; g.fillRect(bx + i * rb / 3.5 - rb / 8, by + j * rb / 3.5 - rb / 8, rb / 4.4, rb / 4.4);
+      }
+      g.restore();
+    },
+  },
+  pastilla: {
+    paso(o) {
+      o.t++; o.vy = Math.min(o.vy + G * 0.5, 7); o.rot += o.giro;
+      const pasos = Math.ceil(Math.hypot(o.vx, o.vy) / 2);
+      for (let i = 0; i < pasos; i++) {
+        o.x += o.vx / pasos; o.y += o.vy / pasos;
+        if (o.y > AGUA_Y) { chapuzon(o.x, 8); o.muerto = true; return; }
+        if (o.y > 0 && (Terreno.solido(o.x, o.y) || cucEn(o.x, o.y, 2))) { explota(o.x, o.y, 46, 22); o.muerto = true; return; }
+      }
+      if (o.t > 600) o.muerto = true;
+    },
+    dibuja(o) {
+      enMundo(o.x, o.y, () => {
+        RR(-7, -3.5, 14, 7, '#14101a');
+        RR(-6, -2.5, 6, 5, o.cols[0]); RR(0, -2.5, 6, 5, o.cols[1]); RR(-5, -2, 3, 1, 'rgba(255,255,255,.7)');
+      }, o.rot);
+    },
+  },
+});
+
+// ---------------------------------------------------------------------
+//  Grupos del menú y orden de destrucción
+// ---------------------------------------------------------------------
+{
+  const quita = id => { for (const gr of GRUPOS) { const i = gr.ids.indexOf(id); if (i >= 0) gr.ids.splice(i, 1); } };
+  const grupo = n => GRUPOS.find(gr => gr.nombre === n);
+  ['carro', 'nitdelfoc', 'petardobomba'].forEach(quita);
+  grupo('LANZAR').ids.push('carro', 'ratolines', 'cuquis', 'splinter');   // en dos filas (filasMenu las reparte)
+  grupo('SUPERDESTRUCTIVAS').ids = ['nitdelfoc', 'petardobomba', 'caloret', 'ximobayo', 'dana'];
+  ARMA.nitdelfoc.super = true; ARMA.petardobomba.super = true;   // ahora también son superdestructivas
+}
+// Cuánto destroza cada arma (para el orden del progresivo) y cuáles son las más bestias de su grupo.
+// Las herramientas tienen números bajos para que vayan saliendo mezcladas con las armas flojas.
+const DESTRUCCION = {
+  punyo: 1, patada: 1.5, escopeta: 2, coet: 3, trodebac: 3, pasar: 0, toalla: 0,
+  paraguas: 1, escalera: 1, pale: 1.5, muelle: 2, ladrillos: 2, patinete: 3, martillo: 3, extintor: 3.5, cuerda: 3.5, alcantarilla: 4, taladro: 4, wallapop: 4.5,
+  rusco: 2, hidromiel: 2, moco: 2, cazalla: 2.5, jagger: 2.5, sushi: 3, mierda: 3, humareda: 3.5,
+  traca: 4, carro: 4, avioneta: 4.5, ratolines: 5, cuquis: 4.5, masclet: 5, dron: 5, toxico: 5.5, apisonadora: 6, bombona: 6,
+  splinter: 6, castillo: 6.5, mascleta: 7, crema: 7,
+  nitdelfoc: 8, petardobomba: 8.5, caloret: 9, ximobayo: 9.5, dana: 10,
+};
+// las más destructivas de cada grupo: no salen al principio
+const FUERTES = new Set(['toxico', 'mascleta', 'crema', 'splinter', 'castillo', 'humareda']);
+const nivelDe = a => a.especial ? 'especial' : a.super ? 'super' : FUERTES.has(a.id) ? 'fuerte' : 'normal';
+{
+  // por grupos y, dentro de cada grupo, de menos a más destructiva
+  const orden = a => { const gi = GRUPOS.findIndex(gr => gr.nombre === grupoDe(a)), ii = GRUPOS[gi].ids.indexOf(a.id); return gi * 1000 + (ii < 0 ? 500 + ARMAS.indexOf(a) : (DESTRUCCION[a.id] ?? 5) * 20 + ii); };
+  const ord = [...ARMAS].sort((a, b) => orden(a) - orden(b));
+  ARMAS.length = 0; ARMAS.push(...ord);
+}

@@ -133,6 +133,7 @@ const Musica = {
   actual: null, paso: 0, siguiente: 0, activa: true,
   toca(nombre) {
     if (this.actual === nombre) return;
+    if (!String(nombre).startsWith('ximo') && typeof XimoAudio !== 'undefined') XimoAudio.para();   // otra música corta la canción de Ximo
     this.actual = nombre; this.paso = 0;
     if (AC) this.siguiente = AC.currentTime + 0.05;
   },
@@ -169,5 +170,6 @@ const Musica = {
   },
 };
 setInterval(() => Musica.tick(), 50);
+setInterval(() => { if (AC && AC.state !== 'running' && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) AC.resume().catch(() => {}); }, 500);
 // temas de pelea que van rotando durante la partida
 const PELEAS = ['pelea', 'fallera', 'persecucion', 'verbena', 'tension'];

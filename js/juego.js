@@ -11,6 +11,8 @@ const EQUIPOS = [
   { nombre: 'AZULES', col: '#4da6ff', osc: '#1a3e8a' },
   { nombre: 'VERDES', col: '#5ad65a', osc: '#1e6a24' },
   { nombre: 'AMARILLOS', col: '#ffd23f', osc: '#8a6a10' },
+  { nombre: 'MORADOS', col: '#c86aff', osc: '#5a1e8a' },
+  { nombre: 'NARANJAS', col: '#ff9f1c', osc: '#8a4a0a' },
 ];
 const DISPONIBLES = PERSONAJES.filter(p => SPR.personajes[p.id]);
 const TIEMPO_TURNO = 45 * 60, TIEMPO_RETIRADA = 5 * 60;
@@ -50,6 +52,7 @@ function sueloAlcantarilla(x, y) {
   }
   return null;
 }
+const CAIDA_MAX = 20;   // una caída nunca quita más de esto
 function objetivoCamara() {
   // después de un golpe o una explosión, la cámara se queda en la acción hasta el turno siguiente
   // (si el que ha tirado se mueve durante la retirada, se le sigue a él)
@@ -57,6 +60,11 @@ function objetivoCamara() {
   if (J.fase === 'muertes' && J.muriendo) return [J.muriendo.x, J.muriendo.y - 40];
   if (J.foco && !J.focoSuelta && ['retirada', 'espera', 'muertes'].includes(J.fase)) return J.foco.c ? [J.foco.c.x, J.foco.c.y - 40] : [J.foco.x, J.foco.y - 40];
   const cam = J.obj.find(o => o.camara && o.activo && (o.t ?? 0) >= 0);
+  if (cam && cam.tipo === 'grua' && cam.fase !== 'baja') {   // entre el colgado y el sitio donde caerá, para ver las dos cosas
+    const p = cam.presa; if (cam.fase === 'suelta') return [p.x, p.y - 40];
+    const ys = Terreno.sueloBajo(cam.dx, cam.dy);   // si no caben los dos, manda el sitio donde caerá
+    return [lerp(p.x, cam.dx, 0.5), Math.max(p.y - 40, (p.y + ys) / 2 - 40, ys - 110)];
+  }
   if (cam) return [cam.hx ?? cam.x, (cam.hy ?? cam.y) - 40];
   const vivos = J.obj.filter(o => o.activo && ['coet', 'trodebac', 'traca', 'carro', 'pelota', 'avion', 'masclet', 'mierda'].includes(o.tipo));
   const pro = vivos.find(o => ['coet', 'trodebac', 'traca', 'carro'].includes(o.tipo)) || vivos.find(o => o.tipo === 'pelota') || vivos.find(o => o.tipo === 'avion');
@@ -165,6 +173,7 @@ function dibujaCuc(c) {
   g.scale(c.dir * z, z);
   if (c.estado === 'vuela') { g.save(); g.translate(-60, -150); g.scale(1 / S, 1 / S); dibujoArma('extintor'); g.restore(); }
   celda(img, d, pose);
+  if (c.estado === 'cava' && !c.cavaDir) { g.save(); g.scale(1 / S, 1 / S); g.translate(13 + Math.sin(J.t * 2.3) * 0.8, -ALTO_CUC * 0.36 + (J.t % 3) * 1.2); pintaImg('martillo', 44); g.restore(); }
   if (c.estado === 'cava' && c.cavaDir) { g.save(); g.scale(1 / S, 1 / S); g.translate(10, -ALTO_CUC / 2); g.rotate(Math.atan2(c.cavaDir[1], Math.abs(c.cavaDir[0]) || 0.001)); g.translate(14 + Math.sin(J.t) * 1.2, 0); pintaImg('taladro', 30); g.restore(); }
   dibujaHeridas(c, d, pose);
   if (pose === 'apunta0') {
@@ -364,7 +373,7 @@ function fisicaCuc(c) {
       }
       // al caer andando o saltando solo duele si la caída es de verdad alta (no por saltar)
       const caida = c.y - (c.cima ?? c.y);
-      if (caida > 230 && !c.sinCaida && !c.paraguas) daña(c, Math.round((caida - 230) / 6));
+      if (caida > 230 && !c.sinCaida && !c.paraguas) daña(c, Math.min(CAIDA_MAX, Math.round((caida - 230) / 6)));
       c.sinCaida = false;
       c.cima = undefined;
       c.estado = 'suelo'; c.vx = c.vy = 0; c.rot = 0; c.voltereta = null;
@@ -416,11 +425,31 @@ function municionInicial(a) {
   if (m === 3) return Infinity;
   if (m === 2) return a.especial || a.super ? 1 : a.municion === Infinity ? Infinity : Math.max(1, a.municion);
   if (m === 0) return BASICAS_PROGRESIVO.includes(a.id) ? a.municion : 0;
-  return a.municion;
+  return nivelDe(a) === 'normal' ? a.municion : 0;   // normal: las más bestias y las superdestructivas salen más tarde
+}
+// Orden en que se desbloquean: primero las normales (de menos a más destructivas), luego las especiales,
+// luego las más destructivas de cada grupo y al final las superdestructivas
+function ordenDesbloqueo() {
+  const de = n => ARMAS.filter(a => nivelDe(a) === n && municionInicial(a) === 0 && (n === 'super' || a.municion !== 0)).sort((a, b) => (DESTRUCCION[a.id] ?? 5) - (DESTRUCCION[b.id] ?? 5)).map(a => a.id);
+  return [...de('normal'), '*especiales', ...de('fuerte'), ...de('super')];
+}
+// En el modo normal todo eso llega por rondas (una ronda = un turno de cada equipo)
+const ETAPAS_NORMAL = [{ ronda: 2, nivel: 'especial' }, { ronda: 4, nivel: 'fuerte' }, { ronda: 6, nivel: 'super' }];
+function etapasNormal() {
+  if ((J.modoJuego ?? 1) !== 1 || !J.equipos.length) return;
+  const ronda = Math.floor(J.turnos / J.equipos.length);
+  while (J.etapa < ETAPAS_NORMAL.length && ronda >= ETAPAS_NORMAL[J.etapa].ronda) {
+    const n = ETAPAS_NORMAL[J.etapa++].nivel;
+    if (n === 'especial') { J.especialesListos = true; aviso('¡YA SE PUEDEN USAR LAS ESPECIALES!'); titulo('¡ESPECIALES!', '#ffd23f', 4, 90); continue; }
+    for (const a of ARMAS) if (nivelDe(a) === n) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1);
+    aviso(n === 'fuerte' ? '¡LLEGAN LAS ARMAS MÁS BESTIAS!' : '¡SUPERDESTRUCTIVAS DESBLOQUEADAS!');
+    titulo(n === 'fuerte' ? '¡MÁS DESTRUCCIÓN!' : '¡SUPERDESTRUCTIVAS!', n === 'fuerte' ? '#ff9f1c' : '#ff3a3a', 4, 100);
+  }
 }
 function desbloquea() {
   const id = J.desbloqueo && J.desbloqueo.shift();
   if (!id) return;
+  if (id === '*especiales') { J.especialesListos = true; aviso('¡YA SE PUEDEN USAR LAS ESPECIALES!'); titulo('¡ESPECIALES!', '#ffd23f', 4, 90); return; }
   const a = ARMA[id];
   for (const e of J.equipos) e.municion[id] = Math.max(e.municion[id] || 0, a.municion > 0 ? a.municion : 1);
   J.nueva = { id, t: 150 };
@@ -433,7 +462,7 @@ function empiezaPartida(equipos) {
   J.fondo = new Image(); J.fondo.src = `fondos/${esc.id}.jpg`;
   J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, cucs: [], sig: 0, arma: 'coet',
     municion: Object.fromEntries(ARMAS.map(a => [a.id, municionInicial(a)])) }));
-  J.desbloqueo = baraja(ARMAS.filter(a => !a.especial && !a.super && municionInicial(a) === 0 && a.municion !== 0).map(a => a.id)).concat(['caloret', 'dana']);
+  J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.especialesListos = (J.modoJuego ?? 1) >= 2;
   J.cucs = [];
   J.equipos.forEach((eq, i) => equipos[i].forEach(p => { const c = nuevoCuc(p, eq); eq.cucs.push(c); J.cucs.push(c); hoja(p.id); }));
   const sitios = sitiosLibres(J.cucs.length);
@@ -457,6 +486,7 @@ function empiezaTurno() {
   J.cucs.forEach(o => { o.paraguas = false; });
   J.diana = null;
   if ((J.modoJuego ?? 1) === 0 && J.turnos > 0) desbloquea();
+  etapasNormal();
   const vivos = J.equipos.filter(e => vivosDe(e).length);
   if (vivos.length <= 1) { acaba(vivos[0]); return; }
   do { J.turnoEq = (J.turnoEq + 1) % J.equipos.length; } while (!vivosDe(J.equipos[J.turnoEq]).length);
@@ -472,7 +502,7 @@ function empiezaTurno() {
     if (--o.veneno.n <= 0) o.veneno = null;
   }
   J.turnos = (J.turnos || 0) + 1; J.cajaTurno = false;
-  if (J.turnos % 8 === 0) Musica.toca(pick(PELEAS.filter(t => t !== Musica.actual)));
+  if (J.turnos % 8 === 0 && !J.obj.some(o => o.tipo === 'ximo' && !o.muerto)) Musica.toca(pick(PELEAS.filter(t => t !== Musica.actual)));
   let c; do { c = eq.cucs[eq.sig % eq.cucs.length]; eq.sig++; } while (!(c.vida > 0 && c.estado !== 'muerto' && c.estado !== 'ahogado'));
   J.actual = c; J.foco = null; J.focoSuelta = false;
   if (c.invisible) { c.invisible = false; rotulo('¡AQUÍ ESTOY!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#ffffff', vida: 60 }); }
@@ -515,7 +545,8 @@ function pasoPartida() {
   if (J.parada > 0) { J.parada--; pasoCamara(); return; }
   J.t++; J.faseT++;
   const c = J.actual;
-  if (c) c.andando = false;
+  // nadie se queda con la animación de andar (o de preparar el salto) colgada al cambiar de turno
+  for (const o of J.cucs) { o.andando = false; if (o !== c && o.preSalto && o.estado !== 'suelo') o.preSalto = null; }
   if (J.fase === 'turno' || J.fase === 'retirada') controles(c);
   for (const o of J.cucs) fisicaCuc(o);
   pasoObjetos();
@@ -533,7 +564,7 @@ function pasoPartida() {
       if (J.faseT > 70 || (J.faseT > 15 && (Entrada.pulsa('fuego') || Entrada.pulsa('izq') || Entrada.pulsa('der') || Entrada.pulsa('salto') || Entrada.pulsa('armas')))) { J.fase = 'turno'; J.faseT = 0; Entrada.limpia(); if (Math.random() < 0.6) habla(J.actual, pick(frasesDe(J.actual))); }
       break;
     case 'turno':
-      if (!J.menuArmas) J.reloj--;
+      J.reloj--;   // el tiempo corre también mientras se elige arma
       if (J.reloj <= 0 || J.acabaTurno) { J.fase = 'espera'; J.faseT = 0; J.menuArmas = false; J.mechaSel = null; J.cursor = null; J.carga = null; if (c.estado === 'vuela' || c.estado === 'cava') c.estado = 'aire'; }
       break;
     case 'control':   // el carro va solo
@@ -543,12 +574,14 @@ function pasoPartida() {
       J.reloj--;
       if (J.reloj <= 0 || J.acabaTurno) { J.fase = 'espera'; J.faseT = 0; if (c.estado === 'vuela' || c.estado === 'cava') c.estado = 'aire'; }
       break;
-    case 'espera':
+    case 'espera': {
       for (const o of J.cucs) if (o.estado === 'cuerda') sueltaCuerda(o);   // al acabar el turno se suelta la cuerda
       // por si algo se queda atascado, a los 15 segundos se sigue igualmente
-      if (J.faseT > 900) { for (const o of J.obj) if (o.activo && !o.cuc && !o.presa) o.activo = false; for (const o of J.cucs) if (o.estado === 'volando' || o.estado === 'aire') { asienta(o); if (pisa(o.x, o.y)) { o.estado = 'suelo'; o.vx = o.vy = 0; } } }
-      if ((todoQuieto() || J.faseT > 1200) && J.faseT > 30 && !(J.foco && J.t - J.foco.t < 100 && J.faseT < 300)) { J.fase = 'muertes'; J.faseT = 0; J.muriendo = null; }
+      const ximo = J.obj.some(o => o.tipo === 'ximo' && !o.muerto);   // la discoteca se espera entera
+      if (J.faseT > 900 && !ximo) { for (const o of J.obj) if (o.activo && !o.cuc && !o.presa) o.activo = false; for (const o of J.cucs) if (o.estado === 'volando' || o.estado === 'aire') { asienta(o); if (pisa(o.x, o.y)) { o.estado = 'suelo'; o.vx = o.vy = 0; } } }
+      if (!ximo && (todoQuieto() || J.faseT > 1200) && J.faseT > 30 && !(J.foco && J.t - J.foco.t < 100 && J.faseT < 300)) { J.fase = 'muertes'; J.faseT = 0; J.muriendo = null; }
       break;
+    }
     case 'muertes': {
       if (!J.muriendo) {
         J.muriendo = J.cucs.find(o => o.vida <= 0 && o.estado !== 'muerto' && o.estado !== 'ahogado');
@@ -598,15 +631,30 @@ function controles(c) {
       if (tieneBorracho('izq')) { c.vx -= 0.14; c.dir = -1; c.combustible -= 0.15; espuma(c, 1, 0); }
       if (tieneBorracho('der')) { c.vx += 0.14; c.dir = 1; c.combustible -= 0.15; espuma(c, -1, 0); }
     }
-    if (c.combustible <= 0 || Entrada.pulsa('fuego')) { c.estado = 'aire'; }
+    if (c.combustible <= 0 || (Entrada.pulsa('fuego') && J.t - c.vuelaDesde > 15)) { c.estado = 'aire'; }
     else if (pisa(c.x, c.y) && c.vy >= 0 && !sube && J.t - c.vuelaDesde > 40) { c.estado = 'suelo'; c.vx = c.vy = 0; asienta(c); }
     return;
   }
-  if (c.estado === 'cava' && c.cavaDir) {   // el taladro: túnel hacia donde apuntaba
+  // taladro y martillo: paran al volver a pulsar o cuando ya no queda nada que romper
+  if (c.estado === 'cava') {
+    // lo que tiene delante la broca (un círculo del tamaño del túnel) o debajo del martillo
+    const [ax, ay, ar] = c.cavaDir ? [c.x + c.cavaDir[0] * 34, c.y - 32 + c.cavaDir[1] * 34, 28] : [c.x, c.y + 10, 14];
+    let hay = false;
+    for (let i = -4; i <= 4 && !hay; i++) for (let j = -4; j <= 4 && !hay; j++) if (i * i + j * j <= 16) hay = Terreno.solido(ax + i * ar / 4, ay + j * ar / 4);
+    c.cavaVacio = hay ? 0 : (c.cavaVacio || 0) + 1;
+    const para = (J.t - (c.cavaDesde ?? -99) > 12 && Entrada.pulsa('fuego')) || c.cavaVacio > 24;
+    if (para) { c.cavaT = 0; c.cavaVacio = 0; }
+  }
+  if (c.estado === 'cava' && c.cavaDir) {   // el taladro: túnel hacia donde apuntaba, se dirige con las flechas
     c.cavaT--;
+    { let a = Math.atan2(c.cavaDir[1], c.cavaDir[0]); const der = Math.cos(a) >= 0;
+      if (Entrada.tiene('arr')) a += der ? -0.035 : 0.035;
+      if (Entrada.tiene('aba')) a += der ? 0.035 : -0.035;
+      if ((Entrada.tiene('izq') && der) || (Entrada.tiene('der') && !der)) a = Math.PI - a;
+      c.cavaDir = [Math.cos(a), Math.sin(a)]; if (Math.abs(c.cavaDir[0]) > 0.05) c.dir = Math.sign(c.cavaDir[0]); }
     const [dx, dy] = c.cavaDir;
     if (c.cavaT % 3 === 0) {
-      Terreno.agujero(c.x + dx * 12, c.y - 22 + dy * 12, 20, false);
+      Terreno.agujero(c.x + dx * 14, c.y - 34 + dy * 14, 38, false);   // cabe un cuc entero (64 de alto)
       J.temblor = Math.max(J.temblor, 1.2);
       particula({ tipo: 'tierra', x: c.x + dx * 26, y: c.y - 22 + dy * 26, vx: rnd(-2, 2), vy: rnd(-3, -1), g: G, r: 1.8, col: Terreno.esc.capas.tierra[0], vida: 40 });
       if (c.cavaT % 6 === 0) tono(140, 150, 0.06, 'sawtooth', 0.04);
@@ -619,8 +667,8 @@ function controles(c) {
   if (c.estado === 'cava') {
     c.cavaT--;
     if (c.cavaT % 4 === 0) {
-      Terreno.agujero(c.x, c.y - 26, 17, false);
-      Terreno.agujero(c.x, c.y - 6, 13, false);
+      Terreno.agujero(c.x, c.y - 34, 30, false);
+      Terreno.agujero(c.x, c.y - 8, 24, false);
       J.temblor = Math.max(J.temblor, 1.5);
       for (let i = 0; i < 3; i++) particula({ tipo: 'tierra', x: c.x + rnd(-8, 8), y: c.y, vx: rnd(-2, 2), vy: rnd(-3, -1), g: G, r: 1.8, col: Terreno.esc.capas.tierra[0], vida: 40 });
       if (c.cavaT % 8 === 0) chasquido(0.06, 0.2, 700);
@@ -691,7 +739,7 @@ function controles(c) {
       if (ESP[arma.id]) { gasta(c, arma.id); tras(c, ESP[arma.id](c)); break; }
       eq.municion[arma.id]--;
       if (arma.id === 'extintor') { if (J.extintorUsado) { aviso('UNA VEZ POR TURNO'); eq.municion[arma.id]++; break; } J.extintorUsado = true; c.estado = 'vuela'; c.combustible = 100; c.vy = -3; c.y -= 3; c.vuelaDesde = J.t; SONIDO.especial(); }
-      if (arma.id === 'martillo') { c.estado = 'cava'; c.cavaT = 140; c.cavaDir = null; }
+      if (arma.id === 'martillo') { c.estado = 'cava'; c.cavaT = 420; c.cavaDir = null; c.cavaDesde = J.t; c.cavaVacio = 0; }
       break;
     case 'accion':
       if (ESP[arma.id]) { gasta(c, arma.id); tras(c, ESP[arma.id](c)); break; }
@@ -779,7 +827,7 @@ function imagenPale() {
 }
 
 // Armas a las que se les elige el tiempo (1 a 5 segundos), cada una con el suyo
-const CON_MECHA = { traca: 'MECHA DE LA TRACA', cerveza: 'TIEMPO DE LA CERVEZA' };
+const CON_MECHA = { traca: 'MECHA DE LA TRACA', cerveza: 'TIEMPO DE LAS BIRRAS' };
 const mechaDe = (eq, id) => (eq.mechas && eq.mechas[id]) || 3;
 function ponMecha(eq, id, v) { (eq.mechas = eq.mechas || {})[id] = v; }
 function menuArmas(eq) {
@@ -982,6 +1030,13 @@ function dibujaCursor(c) {
   } else if (a.id === 'grua' && k.presa) {
     const [px, py] = aPantalla(k.presa.x, k.presa.y - ALTO_CUC / 2);
     g.strokeStyle = sueltaSegura(k.x, k.y) ? '#ffd23f' : '#ff5050'; g.lineWidth = 2 * z; g.setLineDash([5, 5]); g.beginPath(); g.arc(px, py, 40 * z, 0, 7); g.moveTo(px, py); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
+    // dónde acabará: línea hasta el suelo y la silueta del personaje allí
+    const ok = sueltaSegura(k.x, k.y), ys = Terreno.sueloBajo(k.x, k.y), yy = aPantalla(k.x, Math.min(ys ?? AGUA_Y, AGUA_Y))[1];
+    g.strokeStyle = ok ? 'rgba(255,210,63,.8)' : 'rgba(255,80,80,.8)'; g.setLineDash([3, 6]); g.beginPath(); g.moveTo(x, y); g.lineTo(x, yy); g.stroke(); g.setLineDash([]);
+    g.globalAlpha = 0.45 + 0.15 * Math.sin(J.t / 5); g.fillStyle = ok ? c.eq.col : '#ff5050';
+    g.beginPath(); g.ellipse(x, yy - ALTO_CUC * 0.78 * z, 11 * z, 12 * z, 0, 0, 7); g.fill();
+    g.fillRect(x - 9 * z, yy - ALTO_CUC * 0.6 * z, 18 * z, ALTO_CUC * 0.6 * z);
+    g.globalAlpha = 0.8; g.fillStyle = '#000'; g.beginPath(); g.ellipse(x, yy, 16 * z, 4 * z, 0, 0, 7); g.fill(); g.globalAlpha = 1;
   } else if (a.id === 'ladrillos') {
     const img = imagenLadrillos();
     g.save(); g.globalAlpha = 0.7; g.imageSmoothingEnabled = false; g.drawImage(img, x - img.width / 2 * z, y - img.height / 2 * z, img.width * z, img.height * z); g.restore();
@@ -1085,10 +1140,13 @@ function dibujaMarcador() {
 // Filas del menú: una por grupo (si un grupo no cabe, sigue en la fila de abajo sin nombre)
 const MENU_COLS = 9;
 function filasMenu(L) {
-  const filas = [];
+  const filas = [], gde = a => typeof grupoDe === 'function' ? grupoDe(a) : '', n = {};
+  L.forEach(a => { n[gde(a)] = (n[gde(a)] || 0) + 1; });
+  // si un grupo no cabe en una fila, se reparte a partes iguales entre las filas que necesite
+  const porFila = gr => Math.ceil(n[gr] / Math.ceil(n[gr] / MENU_COLS));
   L.forEach((a, i) => {
-    const gr = typeof grupoDe === 'function' ? grupoDe(a) : '', ult = filas[filas.length - 1];
-    if (!ult || ult.grupo !== gr || ult.items.length >= MENU_COLS) filas.push({ grupo: gr, nombre: ult && ult.grupo === gr ? '' : gr, items: [] });
+    const gr = gde(a), ult = filas[filas.length - 1];
+    if (!ult || ult.grupo !== gr || ult.items.length >= porFila(gr)) filas.push({ grupo: gr, nombre: ult && ult.grupo === gr ? '' : gr, items: [] });
     filas[filas.length - 1].items.push(i);
   });
   return filas;
@@ -1181,7 +1239,7 @@ function pasoConfig() {
   const d = Entrada.pulsa('izq') ? -1 : Entrada.pulsa('der') ? 1 : 0;
   if (d) {
     SONIDO.menu();
-    if (J.filaCfg === 0) J.nEquipos = clamp(J.nEquipos + d, 2, 4);
+    if (J.filaCfg === 0) J.nEquipos = clamp(J.nEquipos + d, 2, EQUIPOS.length);
     if (J.filaCfg === 1) J.modo = (J.modo + 1) % 2;
     if (J.filaCfg === 2) J.modoJuego = (J.modoJuego + d + MODOS_JUEGO.length) % MODOS_JUEGO.length;
     if (J.filaCfg === 3) J.escenario = (J.escenario + d + ESCENARIOS.length + 1) % (ESCENARIOS.length + 1);
@@ -1194,15 +1252,22 @@ function pasoConfig() {
     else { J.draft = { equipos: Array.from({ length: J.nEquipos }, () => []), turno: 0, sel: 0, ronda: 0 }; J.pantalla = 'elegir'; }
   }
 }
+// Equipos de 4 al azar. Si no hay personajes para todos, se repiten, pero nunca dos iguales en el mismo equipo
+function repartoAlAzar(n) {
+  const eqs = Array.from({ length: n }, () => []);
+  const bolsa = [];   // varias barajas seguidas: primero salen todos una vez y luego se repiten
+  while (bolsa.length < n * 4 + DISPONIBLES.length) bolsa.push(...baraja(DISPONIBLES));
+  for (let k = 0; k < 4; k++) for (const eq of eqs) eq.push(bolsa.splice(bolsa.findIndex(p => !eq.includes(p)), 1)[0]);
+  return eqs;
+}
 function repartir() {
-  const lista = baraja(DISPONIBLES);
-  J.azar = Array.from({ length: J.nEquipos }, (_, i) => lista.slice(i * 4, i * 4 + 4));
+  J.azar = repartoAlAzar(J.nEquipos);
   J.pantalla = 'azar'; J.t = 0;
 }
 function dibujaConfig() {
   pintaFondoMenu(J.escenario < ESCENARIOS.length ? ESCENARIOS[J.escenario].id : 'penyarronya', 0.62);
   txt('NUEVA PARTIDA', PW / 2, PH * 0.1, { tam: 4, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
-  const filas = [['EQUIPOS', `${J.nEquipos} EQUIPOS DE 4`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['', '¡A JUGAR!']];
+  const filas = [['EQUIPOS', `${J.nEquipos} EQUIPOS`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['', '¡A JUGAR!']];
   const ult = filas.length - 1;
   filas.forEach(([a, b], i) => {
     const y = PH * 0.28 + i * 32 * U, sel = J.filaCfg === i;
@@ -1245,7 +1310,9 @@ function dibujaAzar() {
 
 function pasoElegir() {
   const D = J.draft, COLS = 6, n = DISPONIBLES.length;
-  const cogido = p => D.equipos.some(l => l.includes(p));
+  // cogido = no se puede elegir: ya está en este equipo, o lo tiene otro y aún quedan libres
+  const libres = DISPONIBLES.filter(p => !D.equipos.some(l => l.includes(p))).length;
+  const cogido = p => D.equipos[D.turno].includes(p) || (libres > 0 && D.equipos.some(l => l.includes(p)));
   const mueve = d => { let s = D.sel; for (let k = 0; k < n; k++) { s = (s + d + n) % n; if (!cogido(DISPONIBLES[s])) break; } D.sel = s; SONIDO.menu(); };
   if (Entrada.pulsa('izq')) mueve(-1);
   if (Entrada.pulsa('der')) mueve(1);
@@ -1263,7 +1330,9 @@ function pasoElegir() {
     D.equipos[D.turno].push(p); SONIDO.ok();
     D.turno = (D.turno + 1) % J.nEquipos;
     if (D.equipos.every(l => l.length >= 4)) { empiezaPartida(D.equipos); return; }
-    if (cogido(DISPONIBLES[D.sel])) mueve(1);
+    const quedan = DISPONIBLES.filter(q => !D.equipos.some(l => l.includes(q))).length;
+    const ocupado = q => D.equipos[D.turno].includes(q) || (quedan > 0 && D.equipos.some(l => l.includes(q)));
+    if (ocupado(DISPONIBLES[D.sel])) { let s = D.sel; for (let k = 0; k < n; k++) { s = (s + 1) % n; if (!ocupado(DISPONIBLES[s])) break; } D.sel = s; }
   }
 }
 function dibujaElegir() {
@@ -1287,7 +1356,7 @@ function dibujaElegir() {
   txt(p.apodo, PW / 2, gy + Math.ceil(n / COLS) * chh + 26 * U, { col: '#ffe066', alinea: 'centro' });
   // equipos a los lados
   D.equipos.forEach((lista, i) => {
-    const izq = i % 2 === 0, x = izq ? 8 * U : PW - 8 * U, y0 = PH * 0.2 + Math.floor(i / 2) * PH * 0.36;
+    const izq = i % 2 === 0, x = izq ? 8 * U : PW - 8 * U, y0 = PH * 0.16 + Math.floor(i / 2) * PH * (J.nEquipos > 4 ? 0.25 : 0.36);
     txt(EQUIPOS[i].nombre, x, y0, { tam: 1.5, col: EQUIPOS[i].col, alinea: izq ? 'izq' : 'der' });
     lista.forEach((q, k) => {
       const cara = caraCanvas(q.id, 'juego'), h = PH * 0.06, s = h / cara.height;
@@ -1360,7 +1429,7 @@ const arranquePrueba = () => {
 if (PARAMS.has('modo')) J.modoJuego = +PARAMS.get('modo');
 if (PARAMS.get('demo') === 'partida') {
   const n = +(PARAMS.get('equipos') || 2); J.nEquipos = n; J.escenario = +(PARAMS.get('fondo') || 0);
-  const lista = baraja(DISPONIBLES); empiezaPartida(Array.from({ length: n }, (_, i) => lista.slice(i * 4, i * 4 + 4)));
+  empiezaPartida(repartoAlAzar(n));
 } else if (PARAMS.get('demo') === 'elegir') { J.nEquipos = 3; J.draft = { equipos: [[DISPONIBLES[0]], [DISPONIBLES[3]], []], turno: 2, sel: 5 }; J.pantalla = 'elegir'; }
 else if (PARAMS.get('demo') === 'config') J.pantalla = 'config';
 else if (PARAMS.get('demo') === 'azar') { J.nEquipos = 4; repartir(); }
@@ -1369,7 +1438,7 @@ if (PARAMS.has('camx')) { J.cam.x = +PARAMS.get('camx'); J.cam.y = +PARAMS.get('
 if (PARAMS.has('pasos')) for (let i = 0; i < +PARAMS.get('pasos'); i++) { paso(); if (PARAMS.get('prueba')) Prueba.paso(i); }
 if (PARAMS.has('debug')) {
   const pre = document.createElement('pre'); pre.id = 'debug';
-  pre.textContent = JSON.stringify({ error: window.__error || null, extra: J.registro || null, pantalla: J.pantalla, fase: J.fase, faseT: J.faseT, actual: J.actual && J.actual.id,
+  pre.textContent = JSON.stringify({ error: window.__error || null, extra: J.registro || null, pantalla: J.pantalla, fase: J.fase, faseT: J.faseT, turnos: J.turnos, etapa: J.etapa, especiales: J.especialesListos, porDesbloquear: (J.desbloqueo || []).slice(0, 6), actual: J.actual && J.actual.id,
     cucs: J.cucs.map(c => [c.id, c.estado, Math.round(c.x), Math.round(c.y), c.vida, +c.vx.toFixed(2), +c.vy.toFixed(2)]),
     obj: J.obj.map(o => [o.tipo, !!o.activo, Math.round(o.x), Math.round(o.y), !!o.suelo, +(o.vx || 0).toFixed(2), +(o.vy || 0).toFixed(2)]) });
   document.body.appendChild(pre);

@@ -14,7 +14,7 @@ const NUEVAS = [
   { id: 'crema', nombre: 'CREMÀ', tipo: 'deja', municion: 1, desc: 'UNA FALLA GRANDE QUE ARDE: QUEMA MUCHO SUELO ALREDEDOR Y EMPUJA A TODOS.' },
   { id: 'apisonadora', nombre: 'APISONADORA', tipo: 'deja', municion: 1, desc: 'AVANZA ALLANANDO TODO LO QUE PISA. Y A QUIEN PILLE.' },
   { id: 'bombona', nombre: 'BOMBONA DE BUTANO', tipo: 'deja', municion: 1, desc: 'SE QUEDA AHÍ. AL PRIMER GOLPE, EXPLOTA MUCHÍSIMO.' },
-  { id: 'petardobomba', nombre: 'MASCLET DE 20 DUROS', tipo: 'deja', municion: 1, desc: 'UN SUPER MASCLET ROJO. TARDA 10 SEGUNDOS Y HACE UN AGUJERO ENORME.' },
+  { id: 'petardobomba', nombre: 'MASCLET DE 20 PAVOS', tipo: 'deja', municion: 1, desc: 'UN SUPER MASCLET ROJO. TARDA 5 SEGUNDOS Y SE LLEVA MEDIO MAPA.' },
   { id: 'taladro', nombre: 'TALADRO', tipo: 'apunta', municion: 2, desc: 'CAVA UN TÚNEL HACIA DONDE APUNTAS.' },
   { id: 'escalera', nombre: 'ESCALERA', tipo: 'usa', municion: 2, desc: 'PONE UNOS ESCALONES DELANTE. NO GASTA EL TURNO.' },
   { id: 'paraguas', nombre: 'PARAGUAS', tipo: 'usa', municion: 2, desc: 'CAES FLOTANDO Y NO TE HACES DAÑO. TAMBIÉN EN EL AIRE.' },
@@ -111,13 +111,13 @@ Object.assign(ESP, {
     return 'retirada';
   },
   petardobomba(c) {
-    J.obj.push({ tipo: 'petardobomba', x: c.x + c.dir * 24, y: c.y - 12, vx: c.dir * 0.5, vy: -1.4, r: 11, fisica: true, t: 0, mecha: 600, activo: true, camara: true });
+    J.obj.push({ tipo: 'petardobomba', x: c.x + c.dir * 24, y: c.y - 12, vx: c.dir * 0.5, vy: -1.4, r: 11, fisica: true, t: 0, mecha: 300, activo: true, camara: true });
     c.accion = { pose: 'punyo0', t: 14 }; tono(200, 120, 0.1, 'square', 0.05);
     return 'retirada';
   },
   // ---- herramientas
   taladro(c, f, hx, hy, dx, dy) {
-    c.accion = null; c.estado = 'cava'; c.cavaT = 160; c.cavaDir = [dx, dy];
+    c.accion = null; c.estado = 'cava'; c.cavaT = 160; c.cavaDir = [dx, dy]; c.cavaDesde = J.t; c.cavaVacio = 0;
     if (dx) c.dir = Math.sign(dx);
     return 'sigue';
   },
@@ -125,10 +125,11 @@ Object.assign(ESP, {
     // tablones en escalón hacia delante: se suben andando
     const x0 = c.x + c.dir * 18;
     let puestos = 0;
+    // cada peldaño es macizo hasta el suelo: sin huecos por los que colarse
     for (let k = 0; k < 10; k++) {
-      const x = x0 + c.dir * (k * 16 + 8), y = c.y - (k + 1) * 12 + 2;
-      if (x < 10 || x > MW - 10 || y < 20) break;
-      Terreno.pega(imagenTablon(), x, y, 0); puestos++;
+      const x = x0 + c.dir * (k * 16 + 8), arriba = c.y - (k + 1) * 12 - 1, h = (k + 1) * 12 + 8;
+      if (x < 10 || x > MW - 10 || arriba < 20) break;
+      Terreno.pega(imagenPeldano(h), x, arriba + h / 2, 0); puestos++;
     }
     tono(300, 200, 0.12, 'square', 0.08); chasquido(0.1, 0.3, 900);
     rotulo('¡ESCALERA!', c.x, c.y - ALTO_CUC - 20, { col: '#e0b07a', vida: 50 });
@@ -182,6 +183,16 @@ function imagenTablon() {
   x.fillStyle = '#1a0f1f'; x.fillRect(0, 0, 18, 6); x.fillStyle = '#c8965a'; x.fillRect(1, 1, 16, 4); x.fillStyle = '#e0b07a'; x.fillRect(1, 1, 16, 1);
   x.fillStyle = '#8a5a30'; x.fillRect(3, 3, 1, 1); x.fillRect(14, 3, 1, 1);
   return (_tablon = c);
+}
+const _peldanos = {};
+function imagenPeldano(h) {   // tablón arriba y caja de madera debajo hasta el suelo
+  if (_peldanos[h]) return _peldanos[h];
+  const c = document.createElement('canvas'); c.width = 18; c.height = h; const x = c.getContext('2d');
+  x.fillStyle = '#1a0f1f'; x.fillRect(0, 0, 18, h);
+  x.fillStyle = '#8a5a30'; x.fillRect(1, 5, 16, h - 6);
+  x.fillStyle = '#6e4424'; for (let y = 11; y < h - 1; y += 6) x.fillRect(1, y, 16, 1);
+  x.fillStyle = '#c8965a'; x.fillRect(1, 1, 16, 4); x.fillStyle = '#e0b07a'; x.fillRect(1, 1, 16, 1);
+  return (_peldanos[h] = c);
 }
 function imagenLadrillos() {
   if (_ladrillos) return _ladrillos;
@@ -388,7 +399,7 @@ Object.assign(OBJETOS, {
       if (o.y > AGUA_Y) { chapuzon(o.x, 14); o.muerto = true; return; }
       if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x - 38, y: o.y + o.r - 10, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1.4, vida: rnd(8, 16), g: 0.05 });
       if (o.t % (o.mecha - o.t < 120 ? 10 : 30) === 0) chasquido(0.08, 0.08, 5000, null, null, 'highpass');
-      if (o.t >= o.mecha) { explota(o.x, o.y - 6, 125, 90, { texto: '¡20 DUROS!' }); J.temblor = Math.max(J.temblor, 28); o.boom = 1; }
+      if (o.t >= o.mecha) { explota(o.x, o.y - 6, 210, 90, { texto: '¡20 PAVOS!' }); J.temblor = Math.max(J.temblor, 40); o.boom = 1; }
     },
     dibuja(o) {
       if (o.boom) return;

@@ -72,7 +72,7 @@ const Terreno = {
       for (let i = 0; i < nh; i++) huecos.push({ x: MW * (0.3 + 0.4 * R() + (i - (nh - 1) / 2) * 0.25), w: 60 + R() * 90 });
     }
     if (plantilla === 'montaña') {
-      for (let i = 0; i < 3; i++) tuneles.push({ y: MH * (0.42 + i * 0.12) + R() * 40, x0: MW * (0.2 + R() * 0.15), x1: MW * (0.65 + R() * 0.15), f: R() * 6, a: 20 + R() * 30, r: 24 + R() * 10 });
+      for (let i = 0; i < 3; i++) tuneles.push({ y: MH * (0.42 + i * 0.12) + R() * 40, x0: MW * (0.2 + R() * 0.15), x1: MW * (0.65 + R() * 0.15), f: R() * 6, a: 20 + R() * 30, r: 42 + R() * 8 });   // anchos para que pase un cuc
     }
     if (plantilla === 'torres') {
       const n = 5 + Math.floor(R() * 3);
@@ -433,7 +433,36 @@ const Terreno = {
       const x0 = Math.max(0, Math.ceil(x - w)), x1 = Math.min(MW - 1, Math.floor(x + w));
       m.fill(0, yy * MW + x0, yy * MW + x1 + 1);
     }
+    this.quitaMiguitas(x - r - 4, y - r - 4, x + r + 4, y + r + 4);
   },
+
+  // Tras un agujero: los trocitos sueltos que quedan en el borde (menos de MIGA píxeles) desaparecen,
+  // que si no se quedan flotando y no dejan pasar
+  quitaMiguitas(xa, ya, xb, yb) {
+    const MIGA = 260, m = this.mascara, N = MW * MH;
+    if (!this._marca || this._marca.length !== N) { this._marca = new Int32Array(N); this._gen = 0; this._pila = new Int32Array(4 * MIGA + 16); }
+    const marca = this._marca, pila = this._pila, trozo = [], GRANDE = ++this._gen;
+    xa = Math.max(0, Math.floor(xa)); ya = Math.max(0, Math.floor(ya)); xb = Math.min(MW - 1, Math.ceil(xb)); yb = Math.min(MH - 1, Math.ceil(yb));
+    for (let yy = ya; yy <= yb; yy++) for (let xx = xa; xx <= xb; xx++) {
+      const s = yy * MW + xx;
+      if (!m[s] || marca[s] === GRANDE) continue;
+      const id = ++this._gen; let top = 0, grande = false; trozo.length = 0;
+      pila[top++] = s; marca[s] = id;
+      while (top && !grande) {
+        const p = pila[--top]; trozo.push(p);
+        if (trozo.length > MIGA) { grande = true; break; }
+        const x = p % MW;
+        for (const q of [x > 0 ? p - 1 : -1, x < MW - 1 ? p + 1 : -1, p - MW, p < N - MW ? p + MW : -1]) {
+          if (q < 0 || !m[q] || marca[q] === id) continue;
+          if (marca[q] === GRANDE) { grande = true; break; }
+          marca[q] = id; pila[top++] = q;
+        }
+      }
+      if (grande) { for (const p of trozo) marca[p] = GRANDE; while (top) marca[pila[--top]] = GRANDE; continue; }
+      for (const p of trozo) { m[p] = 0; this.g.clearRect(p % MW, (p - p % MW) / MW, 1, 1); }
+    }
+  },
+
 
   // Quita un rectángulo de tierra (la apisonadora)
   quitaRect(x, y, w, h) {
@@ -442,6 +471,7 @@ const Terreno = {
     const m = this.mascara, x0 = Math.max(0, x), x1 = Math.min(MW, x + w);
     if (x1 <= x0) return;
     for (let yy = Math.max(0, y); yy < Math.min(MH, y + h); yy++) m.fill(0, yy * MW + x0, yy * MW + x1);
+    this.quitaMiguitas(x - 4, y - 4, x + w + 4, y + h + 4);
   },
 
   // Pone tierra nueva (palés): dibujo + máscara a partir del canal alfa
