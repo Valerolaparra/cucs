@@ -22,8 +22,8 @@ const Prueba = {
     if (this.otra > 0 && --this.otra === 0) {
       const o = id === 'masaje' ? (PARAMS.has('companero') ? c.eq.cucs.find(x => x !== c && x.vida > 0) : c) : J.cucs.filter(o => o.eq !== c.eq && o.vida > 0).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
       if (J.cursor && o) {
-        if (id === 'grua' && J.cursor.presa) { J.cursor.x = clamp(o.x + 260, 50, MW - 50); J.cursor.y = 150; }
-        else { J.cursor.x = o.x; J.cursor.y = o.y - (id === 'masaje' || id === 'grua' ? 30 : +(PARAMS.get('alto') ?? 120)); if (id === 'grua') this.otra = 20; }
+        if ((id === 'grua' && J.cursor.presa) || (id === 'ovni' && J.cursor.presas)) { J.cursor.x = clamp(o.x + 260, 50, MW - 50); J.cursor.y = 150; }
+        else { J.cursor.x = o.x; J.cursor.y = o.y - (id === 'masaje' || id === 'grua' || id === 'ovni' ? 30 : +(PARAMS.get('alto') ?? 120)); if (id === 'grua' || id === 'ovni') this.otra = 20; }
       }
       teclasToque.add('Space');
       if (id === 'forca') this.forca = 8;
@@ -32,6 +32,9 @@ const Prueba = {
     if (this.forca > 0 && --this.forca === 0) this.pulsa = 45;
     // el dron va a la derecha y suelta la bomba; el patinete corre
     const t = J.faseT;
+    // el ovni: espera, abduce, va a la derecha un rato y los suelta
+    if (id === 'ovni' && J.fase === 'control') { if (!this.ovniT) this.ovniT = J.t; const d = J.t - this.ovniT; if (d === 30 || d === 150) teclasToque.add('Space'); if (d === 60) teclasAbajo.add('ArrowRight'); if (d === 140) teclasAbajo.delete('ArrowRight'); }
+    if (id === 'ovni' && J.fase !== 'control') this.ovniT = 0;
     if (id === 'dron' && J.fase === 'control') { if (!this.dronT) this.dronT = J.t; const d = J.t - this.dronT; if (d === 5) teclasAbajo.add(J.actual.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (d === 70) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); teclasToque.add('Space'); } }
     if (id === 'piara' && J.faseT > 0 && [70, 110, 150].includes(J.faseT) && J.fase === 'retirada') teclasToque.add('Space');
     if (id === 'humareda' && J.fase === 'turno') { if (t === 120) teclasAbajo.add(c.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (t === 260) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); } }

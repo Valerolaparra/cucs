@@ -61,6 +61,7 @@ function objetivoCamara() {
   if (J.fase === 'muertes' && J.muriendo) return [J.muriendo.x, J.muriendo.y - 40];
   if (J.foco && !J.focoSuelta && ['retirada', 'espera', 'muertes'].includes(J.fase)) return J.foco.c ? [J.foco.c.x, J.foco.c.y - 40] : [J.foco.x, J.foco.y - 40];
   const cam = J.obj.find(o => o.camara && o.activo && (o.t ?? 0) >= 0);
+  if (cam && cam.tipo === 'ovni') return [cam.x, cam.y + 110];
   if (cam && cam.tipo === 'grua' && cam.fase !== 'baja') {   // entre el colgado y el sitio donde caerá, para ver las dos cosas
     const p = cam.presa; if (cam.fase === 'suelta') return [p.x, p.y - 40];
     const ys = Terreno.sueloBajo(cam.dx, cam.dy);   // si no caben los dos, manda el sitio donde caerá
@@ -583,7 +584,7 @@ function pasoPartida() {
       if (J.reloj <= 0 || J.acabaTurno) { J.fase = 'espera'; J.faseT = 0; J.menuArmas = false; J.mechaSel = null; J.cursor = null; J.carga = null; if (c.estado === 'vuela' || c.estado === 'cava') c.estado = 'aire'; }
       break;
     case 'control':   // el carro va solo
-      if (!J.obj.some(o => o.tipo === 'carro' || (o.tipo === 'dron' && !o.vuelve) || o.tipo === 'bombita')) { J.fase = 'retirada'; J.reloj = 3 * 60; J.faseT = 0; }
+      if (!J.obj.some(o => o.tipo === 'carro' || (o.tipo === 'dron' && !o.vuelve) || (o.tipo === 'ovni' && !o.vuelve) || o.tipo === 'bombita')) { J.fase = 'retirada'; J.reloj = 3 * 60; J.faseT = 0; }
       break;
     case 'retirada':
       J.reloj--;
@@ -592,7 +593,7 @@ function pasoPartida() {
     case 'espera': {
       for (const o of J.cucs) if (o.estado === 'cuerda') sueltaCuerda(o);   // al acabar el turno se suelta la cuerda
       // por si algo se queda atascado, a los 15 segundos se sigue igualmente
-      const ximo = J.obj.some(o => o.tipo === 'ximo' && !o.muerto);   // la discoteca se espera entera
+      const ximo = J.obj.some(o => (o.tipo === 'ximo' || o.tipo === 'ovni') && !o.muerto);   // la discoteca se espera entera
       if (J.faseT > 900 && !ximo) { for (const o of J.obj) if (o.activo && !o.cuc && !o.presa) o.activo = false; for (const o of J.cucs) if (o.estado === 'volando' || o.estado === 'aire') { asienta(o); if (pisa(o.x, o.y)) { o.estado = 'suelo'; o.vx = o.vy = 0; } } }
       if (!ximo && (todoQuieto() || J.faseT > 1200) && J.faseT > 30 && !(J.foco && J.t - J.foco.t < 100 && J.faseT < 300)) { J.fase = 'muertes'; J.faseT = 0; J.muriendo = null; }
       break;
@@ -842,7 +843,7 @@ function imagenPale() {
 }
 
 // Armas a las que se les elige el tiempo (1 a 5 segundos), cada una con el suyo
-const CON_MECHA = { traca: 'MECHA DE LA TRACA', cerveza: 'TIEMPO DE LAS BIRRAS', boladrac: 'MECHA DE LA BOLA' };
+const CON_MECHA = { traca: 'MECHA DE LA TRACA', cerveza: 'TIEMPO DE LAS BIRRAS', boladrac: 'MECHA DE LA BOLA', borracho: 'MECHA DEL BORRACHO' };
 const mechaDe = (eq, id) => (eq.mechas && eq.mechas[id]) || 3;
 function ponMecha(eq, id, v) { (eq.mechas = eq.mechas || {})[id] = v; }
 function menuArmas(eq) {
@@ -1104,7 +1105,8 @@ function dibujaMarcador() {
     if (c.estado === 'vuela') ayuda = 'ARRIBA O SALTA SUBE · LADOS · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' LO SUELTA';
     if (a.id === 'forca' && J.diana && !J.cursor) ayuda = 'APUNTA · ' + { teclado: 'MANTÉN ESPACIO', mando: 'MANTÉN A', tactil: 'MANTÉN DISPARA' }[ctrl] + ' PARA LA FUERZA';
     if (a.id === 'forca' && !J.diana && !J.cursor) ayuda = '1 ELIGE LA DIANA · 2 APUNTA Y CARGA';
-    if (J.fase === 'control' && J.obj.some(o => o.tipo === 'dron' && !o.vuelve)) ayuda = 'FLECHAS VUELA · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' SUELTA LA BOMBA';
+    if (J.fase === 'control' && J.obj.some(o => o.tipo === 'ovni' && !o.vuelve)) ayuda = 'FLECHAS VUELA · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + (J.obj.some(o => o.tipo === 'ovni' && o.presas.length) ? ' LOS SUELTA' : ' ABDUCE');
+    else if (J.fase === 'control' && J.obj.some(o => o.tipo === 'dron' && !o.vuelve)) ayuda = 'FLECHAS VUELA · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' SUELTA LA BOMBA';
     if (CON_MECHA[a.id] && !J.cursor) ayuda = `${a.id === 'cerveza' ? 'TIEMPO' : 'MECHA'} ${mechaDe(c.eq, a.id)} S · ` + { teclado: 'TECLAS 1 A 5', mando: 'Y CAMBIA', tactil: 'BOTÓN MECHA' }[ctrl] + ' · O EN ARMAS';
     txt(ayuda, 70 * U, 20 * U, { col: '#b0b0d0' });
     if (c.enMoto) { caja(44 * U, 30 * U, 60 * U, 6 * U); g.fillStyle = '#ffd23f'; g.fillRect(45 * U, 31 * U, 58 * U * Math.max(0, c.motoT) / 300, 4 * U); }

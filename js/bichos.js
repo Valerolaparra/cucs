@@ -9,11 +9,14 @@ const BICHOS = [
   { id: 'cuquis', nombre: 'CUQUIS', tipo: 'usa', municion: 1, desc: 'SUELTA 10 CUCARACHAS. TODO EL QUE PILLAN PEGA UN BOTE DEL SUSTO.' },
   { id: 'splinter', nombre: 'SPLINTER', tipo: 'objetivo', municion: 1, desc: 'APUNTA A ALGUIEN: UNA RATA SENSEI VA CAVANDO HASTA ÉL Y LE ARREA CON EL PALO.' },
   { id: 'boladrac', nombre: 'BOLA DE DRAGÓN', tipo: 'carga', municion: 2, desc: 'BOLA BRILLANTE CON MECHA: SE LANZA, BOTA, RUEDA Y REVIENTA CUANDO SE ACABA LA MECHA.' },
+  { id: 'borracho', nombre: 'BORRACHO', tipo: 'carga', municion: 2, desc: 'PETARDO QUE SE LANZA CON MECHA. AL ENCENDERSE VA DANDO TUMBOS SIN RUMBO Y QUEMA A TODO EL QUE PILLA.' },
+  { id: 'ovni', nombre: 'OVNI', tipo: 'usa', municion: 0, super: true, desc: 'LO PILOTAS CON LAS FLECHAS. DISPARA: SU LUZ ABDUCE A TODOS LOS QUE PILLA. VUELVE A DISPARAR PARA SOLTARLOS, TAMBIÉN EN EL AGUA.' },
   { id: 'ximobayo', nombre: 'XIMO BAYO', tipo: 'accion', municion: 0, super: true, desc: 'LUCES, MÚSICA Y PASTILLAS DE COLORES QUE CAEN DEL CIELO. Y EXPLOTAN.' },
 ];
 for (const a of BICHOS) { ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG[a.id] = { t: 26 }; }
 SPEC_IMG.boladrac = { t: 18 };
-LANZADOS.add('boladrac');   // a cámara lenta como la traca
+LANZADOS.add('boladrac'); LANZADOS.add('borracho');   // a cámara lenta como la traca
+SPEC_IMG.borracho = { t: 22 };
 
 // ---------------------------------------------------------------------
 //  Música de discoteca para Ximo Bayo (propia, estilo makina, sin archivos)
@@ -52,6 +55,18 @@ Object.assign(ESP, {
     { const b = J.obj[J.obj.length - 1]; for (let k = 0; k < 20 && Terreno.chocaCirculo(b.x, b.y, b.r); k++) b.y -= 2; }
     SONIDO.aire();
     return 'proyectil';
+  },
+  borracho(c, f, hx, hy, dx, dy) {
+    const v = 3 + f * 13;
+    J.obj.push({ tipo: 'borracho', x: hx, y: hy, vx: dx * v, vy: dy * v, r: 4, t: 0, rot: 0, giro: c.dir * 0.3, dueño: c, activo: true, camara: true, quemados: new Map(),
+      mecha: Math.round(mechaDe(c.eq, 'borracho') * 60 * LENTO) });
+    SONIDO.aire();
+    return 'proyectil';
+  },
+  ovni(c) {
+    J.obj.push({ tipo: 'ovni', cuc: c, x: c.x, y: c.y - ALTO_CUC - OVNI_ALTO + 60, vx: 0, vy: 0, presas: [], presa: true, t: 0, activo: true, camara: true });
+    tono(200, 900, 0.6, 'sine', 0.05); titulo('¡OVNI!', '#7aff6a', 3, 45);
+    return 'carro';   // como el dron: se pilota en la fase de control
   },
   cuquis(c) {
     for (let k = 0; k < 10; k++) J.obj.push({ tipo: 'raton', cuqui: true, sustos: new Set(), x: c.x + c.dir * 14, y: c.y - 6, vx: rnd(-2.5, 2.5), vy: rnd(-4.5, -2), r: 3, dir: Math.random() < 0.5 ? -1 : 1, t: -k * 4, cambia: 20 + rnd(0, 50), dueño: c, activo: true, camara: k === 0 });
@@ -105,8 +120,120 @@ function dibujoCuqui(o, pata) {
     elipse(5, -3.6, 1.8, 1.6, '#3a1e0a');
   }, 0, o.dir);
 }
+// El ovni: la luz es un cono que se abre hacia abajo desde el platillo
+const OVNI_ALTO = 260;
+function anchoLuz(dy) { return 26 + dy * 0.28; }
+function ovniPillados(x, y) {
+  const y0 = y - OVNI_ALTO;
+  return J.cucs.filter(o => vivo(o) && !o.invisible && (() => { const dy = o.y - ALTO_CUC / 2 - y0; return dy > 0 && dy < OVNI_ALTO + 140 && Math.abs(o.x - x) < anchoLuz(dy); })());
+}
+function dibujaLuzOvni(x, y, largo, alfa = 1) {
+  const [sx, sy] = aPantalla(x, y), z = Z(), a0 = 18 * z, a1 = anchoLuz(largo) * z, h = largo * z;
+  const gr = g.createLinearGradient(0, sy, 0, sy + h);
+  gr.addColorStop(0, `rgba(190,255,200,${0.55 * alfa})`); gr.addColorStop(1, 'rgba(190,255,200,0)');
+  g.fillStyle = gr; g.beginPath(); g.moveTo(sx - a0, sy); g.lineTo(sx + a0, sy); g.lineTo(sx + a1, sy + h); g.lineTo(sx - a1, sy + h); g.fill();
+}
+function dibujoOvni(o) {
+  const im = imagenArma('ovni'), bote = Math.sin(o.t / 9) * 3;
+  enMundo(o.x, o.y + bote, () => {
+    if (im) { const w = 110, h = im.naturalHeight * w / im.naturalWidth; g.imageSmoothingEnabled = true; g.drawImage(im, -w / 2, -h * 0.6, w, h); }
+    else { elipse(0, 0, 50, 12, '#9aa0b0'); elipse(0, -10, 18, 14, 'rgba(160,220,255,.8)'); }
+  });
+}
 const BOLA_COLOR = { roja: ['#ff4040', '#ffd0c0'], verde: ['#40e060', '#d0ffd0'], azul: ['#4090ff', '#d0e8ff'] };
 Object.assign(OBJETOS, {
+  borracho: {   // con mecha como la traca; al encenderse da tumbos en direcciones al azar (cada medio segundo una nueva)
+    paso(o) {
+      o.t++;
+      if (o.y > AGUA_Y) { chapuzon(o.x, 8); o.muerto = true; return; }
+      if (o.x < -300 || o.x > MW + 300) { o.muerto = true; return; }
+      if (!o.loco) {
+        const ch = fisicaObjeto(o, 0.45, 0.8);
+        if (ch && ch.choque > 1.5) chasquido(0.05, 0.08, 1800, null, null, 'bandpass');
+        if (!o.suelo) o.rot += o.giro; else o.giro *= 0.9;
+        if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x + Math.cos(o.rot) * 9, y: o.y + Math.sin(o.rot) * 9, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1, vida: rnd(6, 12), g: 0.05 });
+        if (o.t >= o.mecha) { o.loco = 1; o.dirT = 0; o.suelo = false; rotulo('¡BORRACHO!', o.x, o.y - 30, { tam: 1.5, col: '#ffb060', vida: 50 }); tono(300, 1200, 0.3, 'sawtooth', 0.06); }
+        return;
+      }
+      o.loco++;
+      if (--o.dirT <= 0) { const a = rnd(0, Math.PI * 2); o.ux = Math.cos(a); o.uy = Math.sin(a) - 0.25; o.dirT = Math.round((24 + rnd(0, 12)) * LENTO); }
+      const vel = 3.4;
+      o.vx += (o.ux * vel - o.vx) * 0.2; o.vy += (o.uy * vel - o.vy) * 0.2 + 0.04;
+      const nx = o.x + o.vx, ny = o.y + o.vy;
+      if (Terreno.chocaCirculo(nx, ny, o.r)) {
+        const [ax, ay] = Terreno.normal(nx, ny, o.r + 2), vn = o.vx * ax + o.vy * ay;
+        o.vx -= 2 * vn * ax; o.vy -= 2 * vn * ay; o.ux = o.vx / vel; o.uy = o.vy / vel;
+        for (let k = 0; k < 6 && Terreno.chocaCirculo(o.x, o.y, o.r); k++) { o.x += ax; o.y += ay; }
+        chasquido(0.03, 0.06, 2500);
+      } else { o.x = nx; o.y = ny; }
+      o.rot += 0.45;
+      // fuego por el extremo encendido
+      const fx = o.x - Math.cos(o.rot) * 10, fy = o.y - Math.sin(o.rot) * 10;
+      for (let i = 0; i < 2; i++) particula({ tipo: 'chispa', x: fx, y: fy, vx: rnd(-1.5, 1.5) - o.vx * 0.3, vy: rnd(-1.5, 1.5) - o.vy * 0.3, r: rnd(1, 2.2), vida: rnd(8, 16), g: 0.03, col: pick(['#ffd23f', '#ff8a2a', '#ff4a2a']) });
+      if (o.loco % 4 === 0) tono(rnd(500, 900), rnd(300, 600), 0.05, 'sawtooth', 0.025);
+      // quema a quien toque (a cada uno, como mucho una vez cada segundo)
+      for (const c of J.cucs) {
+        if (!vivo(c) || c.invisible || Math.abs(c.x - o.x) > 13 || o.y < c.y - ALTO_CUC || o.y > c.y + 4) continue;
+        if (o.loco - (o.quemados.get(c) ?? -999) < 60 * LENTO) continue;
+        o.quemados.set(c, o.loco); daña(c, 12); empuja(c, Math.sign(o.vx || 1) * 2, -3.5);
+        rotulo(pick(['¡QUEMA!', '¡AY, AY, AY!', '¡FUEGO!']), c.x, c.y - ALTO_CUC - 24, { tam: 1.5, col: '#ff8a2a', vida: 50 });
+      }
+      if (o.loco > 330 * LENTO) { explota(o.x, o.y, 22, 14, { texto: '¡PAM!' }); o.muerto = true; }
+    },
+    dibuja(o) {
+      const im = imagenArma('borracho');
+      enMundo(o.x, o.y, () => {
+        if (im) { g.rotate(0.78); const k = 30 / Math.max(im.naturalWidth, im.naturalHeight); g.imageSmoothingEnabled = true; g.drawImage(im, -im.naturalWidth * k / 2, -im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k); }
+        else { RR(-10, -3, 20, 6, '#3a2410'); RR(-9, -2, 18, 4, '#c89a64'); }
+      }, o.rot);
+      if (!o.loco) { const s = Math.ceil((o.mecha - o.t) / (60 * LENTO)), [x, y] = aPantalla(o.x, o.y - 24); txt(String(s), x, y, { tam: 1.2, col: s <= 1 ? '#ff5050' : '#ffffff', alinea: 'centro' }); }
+    },
+  },
+  ovni: {   // se pilota con las flechas; disparar enciende la luz y abduce, volver a disparar los suelta
+    paso(o) {
+      o.t++;
+      const n = o.presas.length;
+      if (!o.vuelve) {
+        const a = 0.2;
+        if (Entrada.tiene('izq')) o.vx -= a; if (Entrada.tiene('der')) o.vx += a;
+        if (Entrada.tiene('arr') || Entrada.tiene('salto')) o.vy -= a; if (Entrada.tiene('aba')) o.vy += a;
+        o.vx = clamp(o.vx * 0.95, -3.6, 3.6); o.vy = clamp(o.vy * 0.95, -3, 3);
+        o.x = clamp(o.x + o.vx, 20, MW - 20); o.y = clamp(o.y + o.vy, -300, AGUA_Y - 150);
+        if (Entrada.pulsa('fuego') && o.t > 10) {
+          if (!n) {
+            o.presas = ovniPillados(o.x, o.y + OVNI_ALTO).filter(p => p !== o.cuc);   // el piloto no se abduce a sí mismo
+            if (!o.presas.length) aviso('LA LUZ NO PILLA A NADIE');
+            else {
+              tono(150, 1500, 1.2, 'sine', 0.06);
+              for (const p of o.presas) { p.congelado = true; p.vx = p.vy = 0; p.estado = 'suelo'; p.accion = { pose: 'cuelga0', t: 9999 }; habla(p, pick(['¡SOCORRO!', '¡QUE ME LLEVAN!', '¡BÁJAME, MARCIANO!'])); }
+            }
+          } else suelta(o);
+        }
+        if (o.t > 1200) suelta(o);   // a los 20 segundos los suelta solo
+      } else {
+        o.vuelve++; o.x += 5; o.y -= 5;
+        if (o.vuelve > 20) o.camara = false;
+        if (o.vuelve > 160) o.muerto = true;
+      }
+      // los abducidos suben poco a poco hasta colgar debajo del platillo
+      o.presas.forEach((p, i) => { const tx = o.x + (i - (o.presas.length - 1) / 2) * 24, ty = o.y + 80 + (i % 2) * 14 + ALTO_CUC; p.x += (tx - p.x) * 0.06; p.y += (ty - p.y) * 0.05; });
+      if (o.t % 16 === 0 && !o.vuelve) tono(420, 380, 0.12, 'sine', 0.025);
+      function suelta(o) {
+        for (const p of o.presas) { p.congelado = false; p.accion = null; p.estado = 'aire'; p.vx = rnd(-0.8, 0.8); p.vy = 0; p.cima = p.y; }
+        if (o.presas.length) { chasquido(0.1, 0.2, 2000); rotulo(o.presas.length > 1 ? '¡SUELTA LA CARGA!' : '¡SUELTA!', o.x, o.y + 40, { tam: 1.5, col: '#7aff6a', vida: 50 }); }
+        o.presas = []; o.vuelve = 1;
+      }
+    },
+    dibuja(o) {
+      if (!o.vuelve) {
+        dibujaLuzOvni(o.x, o.y + 6, OVNI_ALTO + 120, o.presas.length ? 0.8 + 0.2 * Math.sin(o.t / 4) : 0.3);
+        // mientras no lleva a nadie, marca a quién pillaría
+        if (!o.presas.length) for (const c of ovniPillados(o.x, o.y + OVNI_ALTO).filter(p => p !== o.cuc)) { const [px, py] = aPantalla(c.x, c.y - ALTO_CUC / 2); g.strokeStyle = '#7aff6a'; g.lineWidth = 2 * Z(); g.beginPath(); g.arc(px, py, 26 * Z(), 0, 7); g.stroke(); }
+      }
+      dibujoOvni(o);
+    },
+  },
+
   boladrac: {   // bota como una granada y, en el suelo, rueda cuesta abajo hasta que revienta
     paso(o) {
       o.t++;
@@ -325,8 +452,8 @@ Object.assign(OBJETOS, {
   const grupo = n => GRUPOS.find(gr => gr.nombre === n);
   ['carro', 'nitdelfoc', 'petardobomba'].forEach(quita);
   grupo('LANZAR').ids.push('carro', 'ratolines', 'cuquis', 'splinter');
-  grupo('EXPLOSIVOS').ids.splice(1, 0, 'boladrac');   // en dos filas (filasMenu las reparte)
-  grupo('SUPERDESTRUCTIVAS').ids = ['nitdelfoc', 'petardobomba', 'caloret', 'ximobayo', 'dana'];
+  grupo('EXPLOSIVOS').ids.splice(1, 0, 'boladrac', 'borracho');   // en dos filas (filasMenu las reparte)
+  grupo('SUPERDESTRUCTIVAS').ids = ['nitdelfoc', 'petardobomba', 'caloret', 'ovni', 'ximobayo', 'dana'];
   ARMA.nitdelfoc.super = true; ARMA.petardobomba.super = true;   // ahora también son superdestructivas
 }
 // Cuánto destroza cada arma (para el orden del progresivo) y cuáles son las más bestias de su grupo.
@@ -335,9 +462,9 @@ const DESTRUCCION = {
   punyo: 1, patada: 1.5, escopeta: 2, coet: 3, trodebac: 3, pasar: 0, toalla: 0,
   paraguas: 1, escalera: 1, pale: 1.5, muelle: 2, ladrillos: 2, patinete: 3, martillo: 3, extintor: 3.5, cuerda: 3.5, alcantarilla: 4, taladro: 4, wallapop: 4.5,
   rusco: 2, hidromiel: 2, moco: 2, cazalla: 2.5, jagger: 2.5, sushi: 3, mierda: 3, humareda: 3.5,
-  traca: 4, carro: 4, avioneta: 4.5, ratolines: 5, cuquis: 4.5, boladrac: 5.5, masclet: 5, dron: 5, toxico: 5.5, apisonadora: 6, bombona: 6,
+  traca: 4, carro: 4, avioneta: 4.5, ratolines: 5, cuquis: 4.5, boladrac: 5.5, borracho: 5, masclet: 5, dron: 5, toxico: 5.5, apisonadora: 6, bombona: 6,
   splinter: 6, castillo: 6.5, mascleta: 7, crema: 7,
-  nitdelfoc: 8, petardobomba: 8.5, caloret: 9, ximobayo: 9.5, dana: 10,
+  ovni: 7.5, nitdelfoc: 8, petardobomba: 8.5, caloret: 9, ximobayo: 9.5, dana: 10,
 };
 // las más destructivas de cada grupo: no salen al principio
 const FUERTES = new Set(['toxico', 'mascleta', 'crema', 'splinter', 'castillo', 'humareda']);
