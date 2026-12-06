@@ -16,7 +16,7 @@ for (const a of BICHOS) { ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG[a.id] = { t: 2
 //  Música de discoteca para Ximo Bayo (propia, estilo makina, sin archivos)
 // ---------------------------------------------------------------------
 // La canción de verdad solo si alguien la pone en musica/ (herramientas/ximo_8bit.sh la prepara).
-// publicar.sh no copia esa carpeta, así que en la web suena siempre el tema propio.
+// publicar.sh también la sube a la web si está.
 // ?ximo=original usa la grabación sin pasar a 8 bits.
 const XimoAudio = {
   inicio: 0, pistas: {},
