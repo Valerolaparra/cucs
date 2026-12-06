@@ -8,9 +8,12 @@ const BICHOS = [
   { id: 'ratolines', nombre: 'RATOLINES', tipo: 'usa', municion: 1, desc: 'SUELTA 5 RATONES QUE CORREN COMO LOCOS. CADA MORDISCO QUITA 10.' },
   { id: 'cuquis', nombre: 'CUQUIS', tipo: 'usa', municion: 1, desc: 'SUELTA 10 CUCARACHAS. TODO EL QUE PILLAN PEGA UN BOTE DEL SUSTO.' },
   { id: 'splinter', nombre: 'SPLINTER', tipo: 'objetivo', municion: 1, desc: 'APUNTA A ALGUIEN: UNA RATA SENSEI VA CAVANDO HASTA ÉL Y LE ARREA CON EL PALO.' },
+  { id: 'boladrac', nombre: 'BOLA DE DRAGÓN', tipo: 'carga', municion: 2, desc: 'BOLA BRILLANTE CON MECHA: SE LANZA, BOTA, RUEDA Y REVIENTA CUANDO SE ACABA LA MECHA.' },
   { id: 'ximobayo', nombre: 'XIMO BAYO', tipo: 'accion', municion: 0, super: true, desc: 'LUCES, MÚSICA Y PASTILLAS DE COLORES QUE CAEN DEL CIELO. Y EXPLOTAN.' },
 ];
 for (const a of BICHOS) { ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG[a.id] = { t: 26 }; }
+SPEC_IMG.boladrac = { t: 18 };
+LANZADOS.add('boladrac');   // a cámara lenta como la traca
 
 // ---------------------------------------------------------------------
 //  Música de discoteca para Ximo Bayo (propia, estilo makina, sin archivos)
@@ -42,6 +45,14 @@ const XIMO_DURA = 900, XIMO_PASTILLAS = 72,   // 72 = un 20% más que antes; se 
       XIMO_COLORES = ['#ff3a8a', '#3ad0ff', '#ffe066', '#7aff6a', '#c86aff', '#ff9f1c'];
 
 Object.assign(ESP, {
+  boladrac(c, f, hx, hy, dx, dy) {
+    const v = 3 + f * 13;
+    J.obj.push({ tipo: 'boladrac', col: pick(['roja', 'verde', 'azul']), x: hx, y: hy, vx: dx * v, vy: dy * v, r: 8, t: 0, rot: 0, dueño: c, activo: true, camara: true,
+      mecha: Math.round(mechaDe(c.eq, 'boladrac') * 60 * LENTO) });
+    { const b = J.obj[J.obj.length - 1]; for (let k = 0; k < 20 && Terreno.chocaCirculo(b.x, b.y, b.r); k++) b.y -= 2; }
+    SONIDO.aire();
+    return 'proyectil';
+  },
   cuquis(c) {
     for (let k = 0; k < 10; k++) J.obj.push({ tipo: 'raton', cuqui: true, sustos: new Set(), x: c.x + c.dir * 14, y: c.y - 6, vx: rnd(-2.5, 2.5), vy: rnd(-4.5, -2), r: 3, dir: Math.random() < 0.5 ? -1 : 1, t: -k * 4, cambia: 20 + rnd(0, 50), dueño: c, activo: true, camara: k === 0 });
     rotulo('¡CUQUIS!', c.x, c.y - ALTO_CUC - 24, { tam: 1.5, col: '#c08040', vida: 60 });
@@ -94,7 +105,49 @@ function dibujoCuqui(o, pata) {
     elipse(5, -3.6, 1.8, 1.6, '#3a1e0a');
   }, 0, o.dir);
 }
+const BOLA_COLOR = { roja: ['#ff4040', '#ffd0c0'], verde: ['#40e060', '#d0ffd0'], azul: ['#4090ff', '#d0e8ff'] };
 Object.assign(OBJETOS, {
+  boladrac: {   // bota como una granada y, en el suelo, rueda cuesta abajo hasta que revienta
+    paso(o) {
+      o.t++;
+      if (o.y > AGUA_Y) { chapuzon(o.x, 10); o.muerto = true; return; }
+      if (!o.rueda) {
+        const ch = fisicaObjeto(o, 0.5, 0.95);
+        if (ch && ch.choque > 1.5) tono(700, 500, 0.05, 'triangle', 0.04);
+        o.rot += o.vx / o.r;
+        if (o.suelo || (ch && ch.ay < -0.5 && Math.abs(o.vy) < 1.6)) { o.suelo = false; o.rueda = true; o.vy = 0; }
+      } else {
+        // rodando: la cuesta la acelera, el roce la va frenando
+        const [ax, ay] = Terreno.normal(o.x, o.y + 2, o.r + 3);
+        o.vx = (o.vx + ax * G * 1.6) * 0.985;
+        const nx = o.x + o.vx; let ny = o.y, sube = 0;
+        while (Terreno.chocaCirculo(nx, ny, o.r) && sube < 7) { ny -= 1; sube++; }
+        if (sube >= 7) { o.vx = -o.vx * 0.4; }   // contra una pared: rebota
+        else {
+          let baja = 0; while (!Terreno.chocaCirculo(nx, ny + 1, o.r) && baja < 7) { ny += 1; baja++; }
+          o.x = nx; o.y = ny; o.rot += o.vx / o.r;
+          if (baja >= 7) { o.rueda = false; o.vy = 0.5; }   // se acaba el suelo: cae
+        }
+      }
+      const a = o.rot - Math.PI / 2, fx = o.x + Math.cos(a) * (o.r + 3), fy = o.y + Math.sin(a) * (o.r + 3);
+      if (o.t % 2 === 0) particula({ tipo: 'chispa', x: fx, y: fy, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1, vida: rnd(6, 12), g: 0.05 });
+      if (o.t % 20 === 0) chasquido(0.05, 0.05, 5000, null, null, 'highpass');
+      if (o.t >= o.mecha) {
+        explota(o.x, o.y, 56, 48, { texto: '¡KA-BUM!' });
+        const [c1, c2] = BOLA_COLOR[o.col];
+        for (let i = 0; i < 26; i++) particula({ tipo: 'chispa', x: o.x, y: o.y, vx: rnd(-5, 5), vy: rnd(-6, 2), r: rnd(1.5, 3), vida: rnd(20, 40), g: 0.08, col: i % 2 ? c1 : c2 });
+        o.muerto = true; return;
+      }
+      if (o.x < -400 || o.x > MW + 400) o.muerto = true;
+    },
+    dibuja(o) {
+      const id = 'boladrac_' + o.col;
+      if (imagenArma(id)) enMundo(o.x, o.y, () => { const im = imagenArma(id), k = 24 / im.naturalHeight; g.imageSmoothingEnabled = true; g.drawImage(im, -im.naturalWidth * k / 2, -im.naturalHeight * k + o.r + 1, im.naturalWidth * k, im.naturalHeight * k); }, o.rot);
+      else { const [c1, c2] = BOLA_COLOR[o.col]; enMundo(o.x, o.y, () => { elipse(0, 0, o.r + 1, o.r + 1, '#1a0f1f'); elipse(0, 0, o.r, o.r, c1); elipse(-2.5, -2.5, 2.5, 2, c2); RR(-1, -o.r - 4, 2, 4, '#2a2a30'); }, o.rot); }
+      const s = Math.ceil((o.mecha - o.t) / (60 * LENTO)), [x, y] = aPantalla(o.x, o.y - 26);
+      txt(String(s), x, y, { tam: 1.2, col: s <= 1 ? '#ff5050' : '#ffffff', alinea: 'centro' });
+    },
+  },
   raton: {
     paso(o) {
       o.t++;
@@ -271,7 +324,8 @@ Object.assign(OBJETOS, {
   const quita = id => { for (const gr of GRUPOS) { const i = gr.ids.indexOf(id); if (i >= 0) gr.ids.splice(i, 1); } };
   const grupo = n => GRUPOS.find(gr => gr.nombre === n);
   ['carro', 'nitdelfoc', 'petardobomba'].forEach(quita);
-  grupo('LANZAR').ids.push('carro', 'ratolines', 'cuquis', 'splinter');   // en dos filas (filasMenu las reparte)
+  grupo('LANZAR').ids.push('carro', 'ratolines', 'cuquis', 'splinter');
+  grupo('EXPLOSIVOS').ids.splice(1, 0, 'boladrac');   // en dos filas (filasMenu las reparte)
   grupo('SUPERDESTRUCTIVAS').ids = ['nitdelfoc', 'petardobomba', 'caloret', 'ximobayo', 'dana'];
   ARMA.nitdelfoc.super = true; ARMA.petardobomba.super = true;   // ahora también son superdestructivas
 }
@@ -281,7 +335,7 @@ const DESTRUCCION = {
   punyo: 1, patada: 1.5, escopeta: 2, coet: 3, trodebac: 3, pasar: 0, toalla: 0,
   paraguas: 1, escalera: 1, pale: 1.5, muelle: 2, ladrillos: 2, patinete: 3, martillo: 3, extintor: 3.5, cuerda: 3.5, alcantarilla: 4, taladro: 4, wallapop: 4.5,
   rusco: 2, hidromiel: 2, moco: 2, cazalla: 2.5, jagger: 2.5, sushi: 3, mierda: 3, humareda: 3.5,
-  traca: 4, carro: 4, avioneta: 4.5, ratolines: 5, cuquis: 4.5, masclet: 5, dron: 5, toxico: 5.5, apisonadora: 6, bombona: 6,
+  traca: 4, carro: 4, avioneta: 4.5, ratolines: 5, cuquis: 4.5, boladrac: 5.5, masclet: 5, dron: 5, toxico: 5.5, apisonadora: 6, bombona: 6,
   splinter: 6, castillo: 6.5, mascleta: 7, crema: 7,
   nitdelfoc: 8, petardobomba: 8.5, caloret: 9, ximobayo: 9.5, dana: 10,
 };

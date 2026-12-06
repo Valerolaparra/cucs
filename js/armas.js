@@ -366,7 +366,7 @@ const OBJETOS = {
       if (o.y > AGUA_Y) { o.muerto = true; return; }
       if (Terreno.solido(o.x, o.y)) { o.y -= o.vy; o.x -= o.vx; o.vx *= 0.3; o.vy *= -0.25; if (Math.abs(o.vy) < 0.6) { o.vy = 0; o.vx = 0; o.y -= 0.5; } }
       if (o.t > o.mecha || (o.t > 10 && cucEn(o.x, o.y))) {
-        explota(o.x, o.y, 18, 16, { texto: pick(['¡PA!', '¡PAM!', '¡PUM!']), empuje: 0.6 });
+        explota(o.x, o.y, 24, 24, { texto: pick(['¡PA!', '¡PAM!', '¡PUM!']), empuje: 0.8 });
         o.muerto = true;
       }
       if (o.t % 3 === 0) particula({ tipo: 'chispa', x: o.x, y: o.y, vx: rnd(-0.5, 0.5), vy: rnd(-1, 0), r: 1, vida: 10 });

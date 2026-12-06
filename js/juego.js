@@ -53,6 +53,7 @@ function sueloAlcantarilla(x, y) {
   return null;
 }
 const CAIDA_MAX = 20;   // una caída nunca quita más de esto
+const POTENCIA = 1.3;   // todo lo que se lanza cargando sale un 30% más fuerte
 function objetivoCamara() {
   // después de un golpe o una explosión, la cámara se queda en la acción hasta el turno siguiente
   // (si el que ha tirado se mueve durante la retirada, se le sigue a él)
@@ -274,6 +275,16 @@ function pisa(x, y) { const yy = Math.floor(y) + 1; return Terreno.solido(x - 5,
 // deja los pies justo encima del suelo
 function asienta(c) { c.y = Math.floor(c.y); for (let k = 0; k < 4 && !pisa(c.x, c.y); k++) c.y++; for (let k = 0; k < 12 && chocaCuerpo(c.x, c.y); k++) c.y--; }
 
+// Busca el hueco libre más cercano (primero hacia arriba, luego a los lados); si no hay, abre uno
+function desatasca(c) {
+  for (let d = 1; d <= 48; d++) {
+    for (const [dx, dy] of [[0, -d], [d, -d * 0.5], [-d, -d * 0.5], [d, 0], [-d, 0]]) {
+      if (!chocaCuerpo(c.x + dx, c.y + dy)) { c.x += dx; c.y += dy; asienta(c); if (!pisa(c.x, c.y)) { c.estado = 'aire'; c.vy = Math.max(c.vy || 0, 0); } return; }
+    }
+  }
+  Terreno.agujero(c.x, c.y - ALTO_CUC / 2, ALTO_CUC / 2 + 6, false);
+  Terreno.agujero(c.x, c.y - ALTO_CUC + 10, 14, false);
+}
 function anda(c, dir) {
   if (c.dir !== dir) { c.dir = dir; c.giroT = 6; return; }
   if (c.giroT > 0) return;
@@ -328,6 +339,10 @@ function fisicaCuc(c) {
   }
   if (c.aterriza > 0) c.aterriza--;
   if (c.estado === 'suelo' && c.preSalto && --c.preSalto.t <= 0) despega(c);
+  // si se ha quedado con el cuerpo metido en el terreno (algo pegado encima, un agujero que se cierra...), se le saca
+  if ((c.estado === 'suelo' || c.estado === 'aire') && chocaCuerpo(c.x, c.y)) {
+    if (++c.dentro > 3) { desatasca(c); c.dentro = 0; }
+  } else c.dentro = 0;
   // si se queda atascado en el aire sin moverse, se le posa (si no, el turno no acaba nunca)
   if (c.estado === 'aire' || c.estado === 'volando') {
     const mov = Math.abs(c.x - (c.ux ?? c.x)) + Math.abs(c.y - (c.uy ?? c.y));
@@ -698,7 +713,7 @@ function controles(c) {
   if (J.fase === 'turno' && J.carga !== null) {
     J.carga = Math.min(1, J.carga + 1 / 60);
     if (J.t % 4 === 0) tono(200 + J.carga * 600, 200 + J.carga * 600, 0.04, 'square', 0.03);
-    if (!Entrada.tiene('fuego') || J.carga >= 1) { const f = J.carga; J.carga = null; tras(c, dispara(c, arma, f)); }
+    if (!Entrada.tiene('fuego') || J.carga >= 1) { const f = J.carga * POTENCIA; J.carga = null; tras(c, dispara(c, arma, f)); }
     return;
   }
   // apuntar
@@ -827,7 +842,7 @@ function imagenPale() {
 }
 
 // Armas a las que se les elige el tiempo (1 a 5 segundos), cada una con el suyo
-const CON_MECHA = { traca: 'MECHA DE LA TRACA', cerveza: 'TIEMPO DE LAS BIRRAS' };
+const CON_MECHA = { traca: 'MECHA DE LA TRACA', cerveza: 'TIEMPO DE LAS BIRRAS', boladrac: 'MECHA DE LA BOLA' };
 const mechaDe = (eq, id) => (eq.mechas && eq.mechas[id]) || 3;
 function ponMecha(eq, id, v) { (eq.mechas = eq.mechas || {})[id] = v; }
 function menuArmas(eq) {
@@ -1090,7 +1105,7 @@ function dibujaMarcador() {
     if (a.id === 'forca' && J.diana && !J.cursor) ayuda = 'APUNTA · ' + { teclado: 'MANTÉN ESPACIO', mando: 'MANTÉN A', tactil: 'MANTÉN DISPARA' }[ctrl] + ' PARA LA FUERZA';
     if (a.id === 'forca' && !J.diana && !J.cursor) ayuda = '1 ELIGE LA DIANA · 2 APUNTA Y CARGA';
     if (J.fase === 'control' && J.obj.some(o => o.tipo === 'dron' && !o.vuelve)) ayuda = 'FLECHAS VUELA · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' SUELTA LA BOMBA';
-    if (CON_MECHA[a.id] && !J.cursor) ayuda = `${a.id === 'traca' ? 'MECHA' : 'TIEMPO'} ${mechaDe(c.eq, a.id)} S · ` + { teclado: 'TECLAS 1 A 5', mando: 'Y CAMBIA', tactil: 'BOTÓN MECHA' }[ctrl] + ' · O EN ARMAS';
+    if (CON_MECHA[a.id] && !J.cursor) ayuda = `${a.id === 'cerveza' ? 'TIEMPO' : 'MECHA'} ${mechaDe(c.eq, a.id)} S · ` + { teclado: 'TECLAS 1 A 5', mando: 'Y CAMBIA', tactil: 'BOTÓN MECHA' }[ctrl] + ' · O EN ARMAS';
     txt(ayuda, 70 * U, 20 * U, { col: '#b0b0d0' });
     if (c.enMoto) { caja(44 * U, 30 * U, 60 * U, 6 * U); g.fillStyle = '#ffd23f'; g.fillRect(45 * U, 31 * U, 58 * U * Math.max(0, c.motoT) / 300, 4 * U); }
     if (c.estado === 'vuela') { caja(44 * U, 30 * U, 60 * U, 6 * U); g.fillStyle = '#e83a3a'; g.fillRect(45 * U, 31 * U, 58 * U * c.combustible / 100, 4 * U); }

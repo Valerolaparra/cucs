@@ -106,3 +106,10 @@ if (PARAMS.get('prueba') === 'migas') Prueba.paso = function () {
   Terreno.agujero(x, y, 20, false);
   J.registro = { antes, despues: [cuenta(x + 15, y - 10, 20, 20), cuenta(x - 65, y - 25, 50, 50)] };
 };
+// ?prueba=atasco: le pega un bloque de tierra encima a un personaje y mira si sale solo
+if (PARAMS.get('prueba') === 'atasco') Prueba.paso = function (i) {
+  if (J.pantalla !== 'partida' || !J.cucs) return;
+  const c = J.cucs[1];
+  if (!this.hecho && J.fase === 'turno') { this.hecho = J.t; const b = document.createElement('canvas'); b.width = 40; b.height = 50; b.getContext('2d').fillStyle = '#888'; b.getContext('2d').fillRect(0, 0, 40, 50); Terreno.pega(b, c.x, c.y - 30, 0); J.registro = { antes: chocaCuerpo(c.x, c.y), x0: Math.round(c.x), y0: Math.round(c.y) }; }
+  if (this.hecho && J.t - this.hecho === 30) Object.assign(J.registro, { despues: chocaCuerpo(c.x, c.y), x1: Math.round(c.x), y1: Math.round(c.y), estado: c.estado });
+};
