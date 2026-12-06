@@ -76,7 +76,15 @@ Object.assign(ESP, {
   },
 });
 
+// Dibujo de los bichos con las imágenes hechas con IA (si no han cargado, el dibujo a mano de antes)
+function pintaBicho(id, ancho, alto) {
+  const im = imagenArma(id); if (!im) return false;
+  const k = ancho ? ancho / im.naturalWidth : alto / im.naturalHeight, w = im.naturalWidth * k, h = im.naturalHeight * k;
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, -w / 2, -h, w, h);
+  return true;
+}
 function dibujoCuqui(o, pata) {
+  if (imagenArma('cuqui_spr')) { enMundo(o.x, o.y + 1, () => { g.rotate(Math.sin(o.t * 0.9) * 0.06); pintaBicho('cuqui_spr', 26); }, 0, o.dir); return; }
   enMundo(o.x, o.y, () => {
     g.scale(1.5, 1.5);
     g.strokeStyle = '#2a1608'; g.lineWidth = 0.9; g.beginPath();
@@ -93,7 +101,7 @@ Object.assign(OBJETOS, {
       if (o.t < 0) return;
       if (o.y > AGUA_Y) { chapuzon(o.x, 4); o.muerto = true; return; }
       if (o.t > 720) { rotulo('SE HA ESCONDIDO', o.x, o.y - 14, { col: '#c0c0d0', vida: 40 }); o.muerto = true; return; }
-      const v = J.cucs.find(c => vivo(c) && !c.invisible && (o.t > 50 || c !== o.dueño) && Math.abs(c.x - o.x) < 11 && o.y > c.y - ALTO_CUC && o.y < c.y + 6);
+      const v = J.cucs.find(c => vivo(c) && !c.invisible && (o.t > 150 || c !== o.dueño) && Math.abs(c.x - o.x) < 11 && o.y > c.y - ALTO_CUC && o.y < c.y + 6);
       if (v && o.cuqui) {   // la cucaracha no muerde: asusta, y sigue corriendo a por el siguiente
         if (!o.sustos.has(v)) {
           o.sustos.add(v); daña(v, 5); empuja(v, rnd(-3, 3), rnd(-8, -6));
@@ -117,6 +125,7 @@ Object.assign(OBJETOS, {
       if (o.t < 0) return;
       const pata = o.suelo ? Math.sin(o.t * 0.9) * 1.5 : 0;
       if (o.cuqui) { dibujoCuqui(o, pata); return; }
+      if (imagenArma('raton_spr')) { enMundo(o.x, o.y + 1 - (o.suelo ? Math.abs(Math.sin(o.t * 0.45)) * 1.5 : 0), () => { g.rotate(o.suelo ? 0 : -0.3); pintaBicho('raton_spr', 34); }, 0, o.dir); return; }
       enMundo(o.x, o.y, () => {
         g.scale(1.7, 1.7);
         g.strokeStyle = '#e8a0a8'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-6, -3); g.quadraticCurveTo(-11, -9 + pata, -14, -4); g.stroke();
@@ -171,6 +180,12 @@ Object.assign(OBJETOS, {
     },
     dibuja(o) {
       const bote = o.suelo && !o.pega ? Math.abs(Math.sin(o.t * 0.25)) * 1.5 : 0, palo = o.pega ? Math.min(1, o.pega / 14) : 0;
+      if (imagenArma('splinter_anda')) {
+        const pega = o.pega && o.pega < 40 && imagenArma('splinter_pega');
+        // andando se balancea un poco; al pegar se echa hacia delante con el golpe
+        enMundo(o.x, o.y + 2, () => { g.rotate(pega ? (palo - 0.5) * 0.25 : Math.sin(o.t * 0.25) * 0.05); pintaBicho(pega ? 'splinter_pega' : 'splinter_anda', 0, 64); }, 0, o.dir);
+        return;
+      }
       enMundo(o.x, o.y - bote, () => {
         g.scale(1.35, 1.35);
         // cola
