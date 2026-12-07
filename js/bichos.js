@@ -9,7 +9,7 @@ const BICHOS = [
   { id: 'cuquis', nombre: 'CUQUIS', tipo: 'usa', municion: 1, desc: 'SUELTA 10 CUCARACHAS. TODO EL QUE PILLAN PEGA UN BOTE DEL SUSTO.' },
   { id: 'splinter', nombre: 'SPLINTER', tipo: 'objetivo', municion: 1, desc: 'APUNTA A ALGUIEN: UNA RATA SENSEI VA CAVANDO HASTA ÉL Y LE ARREA CON EL PALO.' },
   { id: 'boladrac', nombre: 'BOLA DE DRAGÓN', tipo: 'carga', municion: 2, desc: 'BOLA BRILLANTE CON MECHA: SE LANZA, BOTA, RUEDA Y REVIENTA CUANDO SE ACABA LA MECHA.' },
-  { id: 'borracho', nombre: 'BORRACHO', tipo: 'carga', municion: 2, desc: 'PETARDO QUE SE LANZA CON MECHA. AL ENCENDERSE VA DANDO TUMBOS SIN RUMBO Y QUEMA A TODO EL QUE PILLA.' },
+  { id: 'borracho', nombre: 'BORRACHO', tipo: 'carga', municion: 2, desc: 'PETARDO CON MECHA. AL ENCENDERSE DA 4 ARRANCADAS A UN LADO U OTRO ECHANDO FUEGO, QUEMA A TODO EL QUE PILLA Y AL FINAL EXPLOTA.' },
   { id: 'ovni', nombre: 'OVNI', tipo: 'usa', municion: 0, super: true, desc: 'LO PILOTAS CON LAS FLECHAS. DISPARA: SU LUZ ABDUCE A TODOS LOS QUE PILLA. VUELVE A DISPARAR PARA SOLTARLOS, TAMBIÉN EN EL AGUA.' },
   { id: 'ximobayo', nombre: 'XIMO BAYO', tipo: 'accion', municion: 0, super: true, desc: 'LUCES, MÚSICA Y PASTILLAS DE COLORES QUE CAEN DEL CIELO. Y EXPLOTAN.' },
 ];
@@ -142,6 +142,10 @@ function dibujoOvni(o) {
 }
 const BOLA_COLOR = { roja: ['#ff4040', '#ffd0c0'], verde: ['#40e060', '#d0ffd0'], azul: ['#4090ff', '#d0e8ff'] };
 Object.assign(OBJETOS, {
+  petardazo: {   // un petardo de la bola de dragón: explota cuando le toca
+    paso(o) { if (++o.t >= 0) { explota(o.x, o.y, o.r, o.dano, { texto: o.texto, empuje: 0.5 }); o.muerto = true; } },
+    dibuja() {},
+  },
   borracho: {   // con mecha como la traca; al encenderse da tumbos en direcciones al azar (cada medio segundo una nueva)
     paso(o) {
       o.t++;
@@ -152,33 +156,41 @@ Object.assign(OBJETOS, {
         if (ch && ch.choque > 1.5) chasquido(0.05, 0.08, 1800, null, null, 'bandpass');
         if (!o.suelo) o.rot += o.giro; else o.giro *= 0.9;
         if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x + Math.cos(o.rot) * 9, y: o.y + Math.sin(o.rot) * 9, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1, vida: rnd(6, 12), g: 0.05 });
-        if (o.t >= o.mecha) { o.loco = 1; o.dirT = 0; o.suelo = false; rotulo('¡BORRACHO!', o.x, o.y - 30, { tam: 1.5, col: '#ffb060', vida: 50 }); tono(300, 1200, 0.3, 'sawtooth', 0.06); }
+        if (o.t >= o.mecha) { o.loco = 1; o.dirT = 0; o.suelo = false; rotulo('¡BORRACHO!', o.x, o.y - 30, { tam: 1.5, col: '#ffb060', vida: 50 }); o.salida = 0; tono(300, 1200, 0.3, 'sawtooth', 0.06); }
         return;
       }
+      // 4 salidas de medio segundo: cada una elige un lado, sale disparado hacia allí echando fuego por detrás
       o.loco++;
-      if (--o.dirT <= 0) { const a = rnd(0, Math.PI * 2); o.ux = Math.cos(a); o.uy = Math.sin(a) - 0.25; o.dirT = Math.round((24 + rnd(0, 12)) * LENTO); }
-      const vel = 3.4;
-      o.vx += (o.ux * vel - o.vx) * 0.2; o.vy += (o.uy * vel - o.vy) * 0.2 + 0.04;
+      if (--o.dirT <= 0) {
+        if (o.salida >= 4) { explota(o.x, o.y, 28, 20, { texto: '¡PAM!' }); o.muerto = true; return; }
+        o.salida = (o.salida || 0) + 1;
+        o.lado = Math.random() < 0.5 ? -1 : 1; o.sube = rnd(-0.45, 0.15);   // sobre todo de lado, a veces algo hacia arriba
+        o.dirT = Math.round(30 * LENTO);
+        tono(300, 900, 0.15, 'sawtooth', 0.05); chasquido(0.08, 0.15, 1500);
+      }
+      const vel = 4.2;
+      o.vx += (o.lado * vel - o.vx) * 0.25; o.vy += (o.sube * vel - o.vy) * 0.08 + G * 0.5;
       const nx = o.x + o.vx, ny = o.y + o.vy;
       if (Terreno.chocaCirculo(nx, ny, o.r)) {
         const [ax, ay] = Terreno.normal(nx, ny, o.r + 2), vn = o.vx * ax + o.vy * ay;
-        o.vx -= 2 * vn * ax; o.vy -= 2 * vn * ay; o.ux = o.vx / vel; o.uy = o.vy / vel;
+        o.vx -= 2 * vn * ax; o.vy -= 2 * vn * ay * 0.6;
+        if (Math.abs(ax) > 0.7) o.lado = Math.sign(ax);   // contra una pared: sigue hacia el otro lado
         for (let k = 0; k < 6 && Terreno.chocaCirculo(o.x, o.y, o.r); k++) { o.x += ax; o.y += ay; }
         chasquido(0.03, 0.06, 2500);
       } else { o.x = nx; o.y = ny; }
-      o.rot += 0.45;
-      // fuego por el extremo encendido
-      const fx = o.x - Math.cos(o.rot) * 10, fy = o.y - Math.sin(o.rot) * 10;
-      for (let i = 0; i < 2; i++) particula({ tipo: 'chispa', x: fx, y: fy, vx: rnd(-1.5, 1.5) - o.vx * 0.3, vy: rnd(-1.5, 1.5) - o.vy * 0.3, r: rnd(1, 2.2), vida: rnd(8, 16), g: 0.03, col: pick(['#ffd23f', '#ff8a2a', '#ff4a2a']) });
-      if (o.loco % 4 === 0) tono(rnd(500, 900), rnd(300, 600), 0.05, 'sawtooth', 0.025);
-      // quema a quien toque (a cada uno, como mucho una vez cada segundo)
+      // apunta hacia donde va, con un temblor, y echa un buen chorro de fuego por detrás
+      o.rot = Math.atan2(o.vy, o.vx) + Math.sin(o.loco * 0.9) * 0.15;
+      const bx = o.x - Math.cos(o.rot) * 12, by = o.y - Math.sin(o.rot) * 12;
+      for (let i = 0; i < 5; i++) { const v = rnd(2, 4.5); particula({ tipo: 'chispa', x: bx, y: by, vx: -Math.cos(o.rot) * v + rnd(-0.8, 0.8), vy: -Math.sin(o.rot) * v + rnd(-0.8, 0.8), r: rnd(1.2, 2.8), vida: rnd(8, 18), g: 0.02, col: pick(['#fff0a0', '#ffd23f', '#ff8a2a', '#ff4a2a']) }); }
+      if (o.loco % 3 === 0) particula({ tipo: 'humo', x: bx, y: by, vx: -Math.cos(o.rot), vy: -0.5, r: rnd(2, 4), vida: 30, col: 'rgba(120,110,100,.6)' });
+      if (o.loco % 3 === 0) tono(rnd(500, 900), rnd(300, 600), 0.05, 'sawtooth', 0.03);
+      // quema a quien toque (a cada uno, como mucho una vez por salida)
       for (const c of J.cucs) {
-        if (!vivo(c) || c.invisible || Math.abs(c.x - o.x) > 13 || o.y < c.y - ALTO_CUC || o.y > c.y + 4) continue;
-        if (o.loco - (o.quemados.get(c) ?? -999) < 60 * LENTO) continue;
-        o.quemados.set(c, o.loco); daña(c, 12); empuja(c, Math.sign(o.vx || 1) * 2, -3.5);
+        if (!vivo(c) || c.invisible || Math.abs(c.x - o.x) > 14 || o.y < c.y - ALTO_CUC || o.y > c.y + 4) continue;
+        if (o.quemados.get(c) === o.salida) continue;
+        o.quemados.set(c, o.salida); daña(c, 12); empuja(c, o.lado * 2.5, -3.5);
         rotulo(pick(['¡QUEMA!', '¡AY, AY, AY!', '¡FUEGO!']), c.x, c.y - ALTO_CUC - 24, { tam: 1.5, col: '#ff8a2a', vida: 50 });
       }
-      if (o.loco > 330 * LENTO) { explota(o.x, o.y, 22, 14, { texto: '¡PAM!' }); o.muerto = true; }
     },
     dibuja(o) {
       const im = imagenArma('borracho');
@@ -260,7 +272,12 @@ Object.assign(OBJETOS, {
       if (o.t % 2 === 0) particula({ tipo: 'chispa', x: fx, y: fy, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1, vida: rnd(6, 12), g: 0.05 });
       if (o.t % 20 === 0) chasquido(0.05, 0.05, 5000, null, null, 'highpass');
       if (o.t >= o.mecha) {
-        explota(o.x, o.y, 56, 48, { texto: '¡KA-BUM!' });
+        // revienta como muchos petardos juntos; parada van muy concentrados, en el aire se reparten más
+        const quieta = o.rueda || Math.hypot(o.vx, o.vy) < 1, abre = quieta ? 22 : 48;
+        for (let k = 0; k < 9; k++) {
+          const a = rnd(0, Math.PI * 2), d = k === 0 ? 0 : rnd(0.3, 1) * abre;
+          J.obj.push({ tipo: 'petardazo', x: o.x + Math.cos(a) * d, y: o.y + Math.sin(a) * d * 0.8, t: -k * 2 - Math.round(rnd(0, 2)), r: 30, dano: 6, texto: k === 0 ? '¡PA-PA-PA-PAM!' : false, activo: true });
+        }
         const [c1, c2] = BOLA_COLOR[o.col];
         for (let i = 0; i < 26; i++) particula({ tipo: 'chispa', x: o.x, y: o.y, vx: rnd(-5, 5), vy: rnd(-6, 2), r: rnd(1.5, 3), vida: rnd(20, 40), g: 0.08, col: i % 2 ? c1 : c2 });
         o.muerto = true; return;
