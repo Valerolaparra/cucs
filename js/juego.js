@@ -52,7 +52,9 @@ function sueloAlcantarilla(x, y) {
   }
   return null;
 }
-const CAIDA_MAX = 20;   // una caída nunca quita más de esto
+const CAIDA_MAX = 50;   // una caída nunca quita más de esto, y solo las más largas de todas llegan
+// hasta 350 de caída como siempre (como mucho 20); a partir de ahí sube más despacio hasta 50 en las de 1000 o más
+const dañoCaida = caida => Math.min(CAIDA_MAX, Math.round(caida <= 350 ? (caida - 230) / 6 : 20 + (caida - 350) * 30 / 650));
 const POTENCIA = 1.3;   // todo lo que se lanza cargando sale un 30% más fuerte
 function objetivoCamara() {
   // después de un golpe o una explosión, la cámara se queda en la acción hasta el turno siguiente
@@ -389,7 +391,7 @@ function fisicaCuc(c) {
       }
       // al caer andando o saltando solo duele si la caída es de verdad alta (no por saltar)
       const caida = c.y - (c.cima ?? c.y);
-      if (caida > 230 && !c.sinCaida && !c.paraguas) daña(c, Math.min(CAIDA_MAX, Math.round((caida - 230) / 6)));
+      if (caida > 230 && !c.sinCaida && !c.paraguas) daña(c, dañoCaida(caida));
       c.sinCaida = false;
       c.cima = undefined;
       c.estado = 'suelo'; c.vx = c.vy = 0; c.rot = 0; c.voltereta = null;
@@ -584,7 +586,7 @@ function pasoPartida() {
       if (J.reloj <= 0 || J.acabaTurno) { J.fase = 'espera'; J.faseT = 0; J.menuArmas = false; J.mechaSel = null; J.cursor = null; J.carga = null; if (c.estado === 'vuela' || c.estado === 'cava') c.estado = 'aire'; }
       break;
     case 'control':   // el carro va solo
-      if (!J.obj.some(o => o.tipo === 'carro' || (o.tipo === 'dron' && !o.vuelve) || (o.tipo === 'ovni' && !o.vuelve) || o.tipo === 'bombita')) { J.fase = 'retirada'; J.reloj = 3 * 60; J.faseT = 0; }
+      if (!J.obj.some(o => o.tipo === 'carro' || (o.tipo === 'dron' && !o.vuelve) || (o.tipo === 'ovni' && !o.vuelve) || o.tipo === 'bombita' || (o.control && !o.muerto))) { J.fase = 'retirada'; J.reloj = 3 * 60; J.faseT = 0; }
       break;
     case 'retirada':
       J.reloj--;
@@ -709,7 +711,7 @@ function controles(c) {
   if (c.estado === 'aire' && J.fase === 'turno' && armaDe(c).id === 'paraguas' && !c.paraguas && Entrada.pulsa('fuego') && quedan(c, 'paraguas') > 0) { gasta(c, 'paraguas'); ESP.paraguas(c); return; }
   if (c.estado === 'aire' && c.paraguas) { if (tieneBorracho('izq')) { c.vx = Math.max(-1.6, c.vx - 0.06); c.dir = -1; } if (tieneBorracho('der')) { c.vx = Math.min(1.6, c.vx + 0.06); c.dir = 1; } }
   if (c.estado !== 'suelo') return;
-  const bloqueado = c.disparos > 0 || J.fase === 'control';
+  const bloqueado = c.disparos > 0 || J.fase === 'control' || !!c.atrapado;   // con el pie en la trampa no se puede andar ni saltar
   // cargar y disparar
   if (J.fase === 'turno' && J.carga !== null) {
     J.carga = Math.min(1, J.carga + 1 / 60);
@@ -1105,6 +1107,7 @@ function dibujaMarcador() {
     if (c.estado === 'vuela') ayuda = 'ARRIBA O SALTA SUBE · LADOS · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' LO SUELTA';
     if (a.id === 'forca' && J.diana && !J.cursor) ayuda = 'APUNTA · ' + { teclado: 'MANTÉN ESPACIO', mando: 'MANTÉN A', tactil: 'MANTÉN DISPARA' }[ctrl] + ' PARA LA FUERZA';
     if (a.id === 'forca' && !J.diana && !J.cursor) ayuda = '1 ELIGE LA DIANA · 2 APUNTA Y CARGA';
+    if (J.fase === 'control' && J.obj.some(o => o.tipo === 'kinton')) ayuda = 'FLECHAS VUELA · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' SE QUEDA AHÍ';
     if (J.fase === 'control' && J.obj.some(o => o.tipo === 'ovni' && !o.vuelve)) ayuda = 'FLECHAS VUELA · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + (J.obj.some(o => o.tipo === 'ovni' && o.presas.length) ? ' LOS SUELTA' : ' ABDUCE');
     else if (J.fase === 'control' && J.obj.some(o => o.tipo === 'dron' && !o.vuelve)) ayuda = 'FLECHAS VUELA · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' SUELTA LA BOMBA';
     if (CON_MECHA[a.id] && !J.cursor) ayuda = `${a.id === 'cerveza' ? 'TIEMPO' : 'MECHA'} ${mechaDe(c.eq, a.id)} S · ` + { teclado: 'TECLAS 1 A 5', mando: 'Y CAMBIA', tactil: 'BOTÓN MECHA' }[ctrl] + ' · O EN ARMAS';

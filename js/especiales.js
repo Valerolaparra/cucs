@@ -10,8 +10,8 @@ const FAROLA = 190;        // alto de la farola de Poti
 const BALON = 44;          // diámetro del balón de Dani
 const ESPECIALES = [
   { id: 'moto', de: 'garri', nombre: 'MOTO', tipo: 'usa', desc: '5 SEGUNDOS DE MOTO. CHAFA AL QUE PILLA Y SU HUMO SE QUEDA UNOS TURNOS.' },
-  { id: 'forca', de: 'rubi', nombre: 'FORÇA UNIVERSAL', tipo: 'objetivo', desc: 'ELIGE LA DIANA, LUEGO APUNTA Y CARGA. VA TELEDIRIGIDA.' },
-  { id: 'ascensor', de: 'moya', nombre: 'ASCENSOR AVERIADO', tipo: 'objetivo', desc: 'CAE UN ASCENSOR DEL CIELO. CLONC.' },
+  { id: 'ronda', de: 'rubi', nombre: 'RONDA LOCA', tipo: 'accion', desc: 'A TODOS LES SALE UN CHUPITO QUE VA CAMBIANDO 5 SEGUNDOS: JAGGER, CAÇALLA, TÓXICO O NADA. EL QUE QUEDA, LE CAE.' },
+  { id: 'ascensor', de: 'moya', nombre: 'ASCENSOR AVERIADO', tipo: 'objetivo', desc: 'ELIGE A UNO: BAJA EL ASCENSOR, SE SUBE, SUBE HASTA ARRIBA DEL TODO Y SE CAE CON ÉL DENTRO.' },
   { id: 'chut', de: 'dani', nombre: 'CHUT', tipo: 'apunta', desc: 'UN BALONAZO QUE MANDA LEJOS.' },
   { id: 'grua', de: 'negro', nombre: 'GRÚA', tipo: 'objetivo', desc: 'COGE A UNO Y LO SUELTA DONDE QUIERAS.' },
   { id: 'piara', de: 'cerdo', nombre: 'PIARA', tipo: 'deja', desc: 'TRES CERDOS. DISPARA PARA REVENTARLOS UNO A UNO.' },
@@ -122,7 +122,10 @@ const ESP = {
     return 'retirada';
   },
   ascensor(c, k) {
-    J.obj.push({ tipo: 'ascensor', x: k.x, y: Math.min(k.y, J.cam.y) - 500, vy: 2, t: 0, activo: true, camara: true });
+    // se elige a quién: el más cercano al cursor
+    const p = J.cucs.filter(o => vivo(o) && !o.invisible).sort((a, b) => Math.hypot(a.x - k.x, a.y - 30 - k.y) - Math.hypot(b.x - k.x, b.y - 30 - k.y))[0];
+    if (!p || Math.hypot(p.x - k.x, p.y - 30 - k.y) > 60) { aviso('APUNTA A ALGUIEN'); return null; }
+    J.obj.push({ tipo: 'ascensor', fase: 'baja', presa: p, x: p.x, y: p.y - 700, vy: 0, t: 0, activo: true, camara: true });
     chasquido(0.3, 0.3, 3000, null, null, 'highpass'); tono(900, 200, 0.4, 'sawtooth', 0.05);
     return 'retirada';
   },
@@ -374,12 +377,35 @@ Object.assign(OBJETOS, {
   },
   ascensor: {
     paso(o) {
-      o.t++; o.vy = Math.min(o.vy + 0.25, 14);
+      o.t++;
+      const p = o.presa;
+      // 1 baja hasta sus pies · 2 se abre, se sube y se cierra · 3 sube hasta arriba del todo · 4 se cae con él dentro
+      if (o.fase === 'baja') {
+        o.y = Math.min(p.y, o.y + 6);
+        if (o.t % 10 === 0) chasquido(0.05, 0.08, 4000, null, null, 'highpass');
+        if (o.y >= p.y) { o.fase = 'entra'; o.t = 0; tono(1320, 1320, 0.12, 'sine', 0.08); rotulo('¡DING!', o.x, o.y - 70, { tam: 1.5, col: '#ffe070', vida: 40 }); }
+        return;
+      }
+      if (o.fase === 'entra') {
+        if (o.t === 20) { p.congelado = true; p.vx = p.vy = 0; p.estado = 'suelo'; habla(p, pick(['¿A QUÉ PLANTA?', '¡QUE ME HE EQUIVOCADO DE ASCENSOR!', 'HUELE RARO AQUÍ DENTRO...']), true); }
+        if (o.t >= 20) { p.x += (o.x - p.x) * 0.2; p.oculto = Math.min(1, (o.t - 20) / 15); }
+        if (o.t > 60) { o.fase = 'sube'; o.t = 0; o.vy = 0; tono(200, 600, 1, 'sawtooth', 0.04); }
+        return;
+      }
+      if (o.fase === 'sube') {
+        o.vy = Math.max(o.vy - 0.12, -9); o.y += o.vy; p.x = o.x; p.y = o.y;
+        if (o.t % 8 === 0) chasquido(0.04, 0.06, 3000, null, null, 'highpass');
+        if (o.y < -260) { o.fase = 'cae'; o.vy = 0; o.t = 0; rotulo('¡CRAC!', o.x, -200, { tam: 2, col: '#ff6040', vida: 60 }); chasquido(0.3, 0.4, 1500); habla(p, '¡AAAAAAAAH!', true, -140); }
+        return;
+      }
+      o.vy = Math.min(o.vy + 0.25, 14);
       const pasos = Math.ceil(o.vy / 2);
       for (let i = 0; i < pasos; i++) {
         o.y += o.vy / pasos;
-        if (o.y > AGUA_Y + 20) { chapuzon(o.x, 40); o.muerto = true; return; }
-        if (Terreno.solido(o.x - 14, o.y) || Terreno.solido(o.x, o.y) || Terreno.solido(o.x + 14, o.y) || cucEn(o.x, o.y, 14)) {
+        p.x = o.x; p.y = o.y;
+        if (o.y > AGUA_Y + 20) { chapuzon(o.x, 40); this.suelta(o); o.muerto = true; return; }
+        if (o.y > 0 && (Terreno.solido(o.x - 14, o.y) || Terreno.solido(o.x, o.y) || Terreno.solido(o.x + 14, o.y) || cucEn(o.x, o.y, 14, p))) {
+          o.y -= 4; this.suelta(o);
           explota(o.x, o.y - 14, 56, 60, { texto: '¡CLONC!' });
           for (let k = 0; k < 16; k++) particula({ tipo: 'tierra', x: o.x + rnd(-16, 16), y: o.y - rnd(0, 40), vx: rnd(-4, 4), vy: rnd(-6, -1), g: G, r: rnd(1.5, 3), col: pick(['#9a9aa8', '#6a6a74', '#c8c8d0']), vida: 70 });
           o.muerto = true; return;
@@ -387,7 +413,13 @@ Object.assign(OBJETOS, {
       }
       if (o.t % 10 === 0) chasquido(0.05, 0.08, 4000, null, null, 'highpass');
     },
-    dibuja(o) { enMundo(o.x, o.y, () => dibujoAscensor(true)); },
+    suelta(o) { const p = o.presa; p.congelado = false; p.oculto = 0; p.estado = 'aire'; p.vx = p.vy = 0; p.cima = p.y; p.sinCaida = true; },
+    dibuja(o) {
+      // con la puerta abierta mientras se sube; luego cerrado
+      const abierta = o.fase === 'entra' && o.t < 50;
+      if (abierta) { const [x, y] = aPantalla(o.x, o.y), z = Z(); g.fillStyle = 'rgba(255,240,180,.25)'; g.fillRect(x - 22 * z, y - 70 * z, 44 * z, 70 * z); }
+      enMundo(o.x, o.y, () => dibujoAscensor(o.fase !== 'baja' && o.fase !== 'entra'));
+    },
   },
   balon: {   // un balón grande que bota y arrolla
     paso(o) {
@@ -737,8 +769,8 @@ function recogeCaja(c, o) {
   } else {
     const basicas = ['traca', 'masclet', 'avioneta', 'mierda', 'carro', 'alcantarilla', 'extintor', 'pale', 'martillo',
       'mascleta', 'castillo', 'crema', 'apisonadora', 'bombona', 'taladro', 'escalera', 'paraguas', 'patinete', 'wallapop', 'ladrillos', 'dron', 'muelle',
-      'cuquis', 'ratolines', 'splinter', 'boladrac', 'borracho'];
-    const r = Math.random(), id = r < 0.1 ? pick(['caloret', 'dana', 'ximobayo', 'nitdelfoc', 'petardobomba', 'ovni']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
+      'cuquis', 'ratolines', 'splinter', 'boladrac', 'borracho', 'mosquitos', 'avispero', 'planta', 'trampa', 'kinton', 'perforadora', 'amunt'];
+    const r = Math.random(), id = r < 0.1 ? pick(['caloret', 'dana', 'ximobayo', 'nitdelfoc', 'petardobomba', 'ovni', 'forca', 'dragon']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
     c.eq.municion[id] = (c.eq.municion[id] || 0) + 1;
     rotulo(ARMA[id].nombre, c.x, c.y - ALTO_CUC - 24, { col: ARMA[id].especial ? '#ffd23f' : '#ffffff', tam: 1.5, vida: 90 });
     aviso(`LOS ${c.eq.nombre} TIENEN ${ARMA[id].nombre}`);
@@ -849,7 +881,7 @@ function txtMundo(t, x, y, k = 1) {
 }
 
 // Iconos de las especiales (para el menú y la mano), centrados en 0,0, unos 22 de lado
-const ICONO_ESP = { moto: 'moto', forca: 'forca', ascensor: 'ascensor', chut: 'balon', grua: 'gancho', piara: 'cerdo', pintura: 'rodillo', masaje: 'aceite',
+const ICONO_ESP = { moto: 'moto', forca: 'forca', ronda: 'ronda', ascensor: 'ascensor', chut: 'balon', grua: 'gancho', piara: 'cerdo', pintura: 'rodillo', masaje: 'aceite',
   alarma: 'alarma', pantallazo: 'monitor', cubitos: 'cubito', desaparece: 'puf', perreo: 'radio', patrulla: 'patrulla', pollo: 'hamburguesa', piso: 'cartel', farola: 'farola' };
 function dibujoEspecial(id) {
   if (ICONO_ESP[id] && pintaImg(ICONO_ESP[id], 22, false, id === 'piara' || id === 'patrulla')) return;

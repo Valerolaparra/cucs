@@ -25,6 +25,10 @@ const Prueba = {
         if ((id === 'grua' && J.cursor.presa) || (id === 'ovni' && J.cursor.presas)) { J.cursor.x = clamp(o.x + 260, 50, MW - 50); J.cursor.y = 150; }
         else { J.cursor.x = o.x; J.cursor.y = o.y - (id === 'masaje' || id === 'grua' || id === 'ovni' ? 30 : +(PARAMS.get('alto') ?? 120)); if (id === 'grua' || id === 'ovni') this.otra = 20; }
       }
+      // armas nuevas: dónde se pone el cursor respecto al rival más cercano
+      const AJUSTE = { ascensor: [0, -30], trampa: [30, -20], planta: [40, -20], avispero: [50, -60], amunt: [0, -30] };
+      if (J.cursor && o && AJUSTE[id]) { J.cursor.x = o.x + AJUSTE[id][0]; J.cursor.y = o.y + AJUSTE[id][1]; }
+      if (J.cursor && id === 'dragon') { J.cursor.x = 30; J.cursor.y = AGUA_Y - 20; }
       teclasToque.add('Space');
       if (id === 'forca') this.forca = 8;
     }
@@ -35,11 +39,14 @@ const Prueba = {
     // el ovni: espera, abduce, va a la derecha un rato y los suelta
     if (id === 'ovni' && J.fase === 'control') { if (!this.ovniT) this.ovniT = J.t; const d = J.t - this.ovniT; if (d === 30 || d === 150) teclasToque.add('Space'); if (d === 60) teclasAbajo.add('ArrowRight'); if (d === 140) teclasAbajo.delete('ArrowRight'); }
     if (id === 'ovni' && J.fase !== 'control') this.ovniT = 0;
+    // la nube: sube un poco, va hacia el rival y se queda
+    if (id === 'kinton' && J.fase === 'control') { if (!this.kT) this.kT = J.t; const d = J.t - this.kT; if (d === 5) { teclasAbajo.add('ArrowUp'); teclasAbajo.add(c.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); } if (d === 50) teclasAbajo.delete('ArrowUp'); if (d === 120) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); } if (d === 160) teclasToque.add('Space'); }
+    if (id === 'kinton' && J.fase !== 'control') this.kT = 0;
     if (id === 'dron' && J.fase === 'control') { if (!this.dronT) this.dronT = J.t; const d = J.t - this.dronT; if (d === 5) teclasAbajo.add(J.actual.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (d === 70) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); teclasToque.add('Space'); } }
     if (id === 'piara' && J.faseT > 0 && [70, 110, 150].includes(J.faseT) && J.fase === 'retirada') teclasToque.add('Space');
     if (id === 'humareda' && J.fase === 'turno') { if (t === 120) teclasAbajo.add(c.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (t === 260) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); } }
     if (id === 'patinete' && J.fase === 'turno') { if (t === 10) teclasAbajo.add(c.dir > 0 ? 'ArrowRight' : 'ArrowLeft'); if (t === 200) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); } }
-    if (J.fase === 'turno' && t % 30 === 0) { if (!Array.isArray(J.registro)) J.registro = []; J.registro.push([t, J.fase, J.cucs.map(o => o.vida).join(' ')]); }
+    if (J.fase === 'turno' && t % 30 === 0) { if (!Array.isArray(J.registro)) J.registro = []; J.registro.push([t, J.fase, J.cucs.map(o => o.vida).join(' '), J.aviso && J.aviso.texto, J.cursor && Math.round(J.cursor.x) + ',' + Math.round(J.cursor.y)]); }
   },
 };
 if (PARAMS.get('prueba') === 'menu') Prueba.paso = function () { if (J.fase === 'turno' && J.faseT === 3) { J.menuArmas = true; J.actual.eq.municion.forca = 1; J.lista = listaArmas(J.actual); J.selArma = J.lista.length - 1; } };
@@ -115,4 +122,13 @@ if (PARAMS.get('prueba') === 'atasco') Prueba.paso = function (i) {
   const c = J.cucs[1];
   if (!this.hecho && J.fase === 'turno') { this.hecho = J.t; const b = document.createElement('canvas'); b.width = 40; b.height = 50; b.getContext('2d').fillStyle = '#888'; b.getContext('2d').fillRect(0, 0, 40, 50); Terreno.pega(b, c.x, c.y - 30, 0); J.registro = { antes: chocaCuerpo(c.x, c.y), x0: Math.round(c.x), y0: Math.round(c.y) }; }
   if (this.hecho && J.t - this.hecho === 30) Object.assign(J.registro, { despues: chocaCuerpo(c.x, c.y), x1: Math.round(c.x), y1: Math.round(c.y), estado: c.estado });
+};
+// ?prueba=pisatrampa: le ponen una trampa delante al del turno y anda hacia ella (y en su siguiente turno intenta andar)
+if (PARAMS.get('prueba') === 'pisatrampa') Prueba.paso = function () {
+  const c = J.actual; if (J.fase !== 'turno' || !c) return;
+  const t = J.faseT;
+  if (t === 3 && !J.cucs.some(o => o.atrapado) && !J.obj.some(o => o.tipo === 'trampa')) { const x = c.x + c.dir * 30; J.obj.push({ tipo: 'trampa', x, y: Terreno.sueloBajo(x, c.y - 40) - 5, vx: 0, vy: 0, r: 5, t: 0, activo: true }); }
+  if (t === 40) teclasAbajo.add(c.dir > 0 ? 'ArrowRight' : 'ArrowLeft');
+  if (t === 400) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); }
+  if (t % 30 === 0) { if (!Array.isArray(J.registro)) J.registro = []; { const tr = J.obj.find(o => o.tipo === 'trampa'); J.registro.push([J.turnos, c.id, Math.round(c.x), Math.round(c.y), c.vida, !!c.atrapado, tr && [Math.round(tr.x), Math.round(tr.y), tr.suelo, tr.cerrada]]); } }
 };
