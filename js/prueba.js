@@ -158,3 +158,11 @@ if (PARAMS.get('prueba') === 'splinter') { const antes = Prueba.paso; Prueba.pas
 if (PARAMS.get('prueba') === 'niveles') Prueba.paso = function () { J.registro = ARMAS.filter(a => a.tipo !== 'pronto').map(a => [a.id, nivelDe(a), DESTRUCCION[a.id] ?? null, a.municion === Infinity ? 'inf' : a.municion]); };
 // ?prueba=ciego: al del turno le ponen la bandera del Amunt como si se la hubieran puesto antes
 if (PARAMS.get('prueba') === 'ciego') Prueba.paso = function () { const c = J.actual; if (J.fase === 'inicio' && c && !this.hecho) { this.hecho = 1; c.bandera = true; J.obj.push({ tipo: 'bandera', c, t: 0, puesta: J.turnos - 1 }); } J.registro = { musica: Musica.actual, ciego: J.obj.some(o => o.tipo === 'bandera' && o.ciego), actual: c && c.id, fase: J.fase }; };
+// ?prueba=galeria: todos en fila, para ver cómo quedan (con &gusano=1, los gusanos)
+if (PARAMS.get('prueba') === 'galeria') Prueba.paso = function () {
+  if (J.pantalla !== 'partida' || !J.cucs) return;
+  const x0 = 1300, y0 = 300;
+  const ids = Object.keys(SPRITES_DATOS.personajes), des = PARAMS.has('desde') ? +PARAMS.get('desde') : -1;
+  J.cucs.forEach((c, i) => { if (des >= 0 && ids[des + i]) c.id = ids[des + i]; c.x = x0 + (i - J.cucs.length / 2) * 60; c.y = y0; c.estado = 'suelo'; c.vx = c.vy = 0; c.congelado = true; });
+  J.cam.x = x0; J.cam.y = y0 - 40; J.cam.z = 2.4; J.manual = 1e9;
+};

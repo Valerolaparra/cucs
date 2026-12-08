@@ -519,7 +519,7 @@ const OBJETOS = {
 
 // Lo que se lanza va a cámara lenta: la misma trayectoria y la misma fuerza, pero se ve más despacio.
 // Cada objeto avanza LENTO pasos por fotograma y se dibuja entre su posición anterior y la nueva.
-const LENTO = 0.6;
+const LENTO = 0.7;   // antes 0.6: lo que se lanza vuela un pelín más rápido
 const LANZADOS = new Set(['coet', 'trodebac', 'traca', 'petardo', 'pelota', 'chupito', 'moco', 'cubito', 'balon', 'cerveza', 'botecito', 'sushi', 'chispazo']);
 const VIENTO = 0.05;   // cuánto empuja el viento a lo que va por el aire (el coet tiene el suyo)
 function pasoObjetos() {

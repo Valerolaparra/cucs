@@ -197,28 +197,41 @@ function dibujaCuc(c) {
 }
 
 // Modo gusano: cuerpo de gusano dibujado (en píxeles del sprite, los pies en 0,0, mirando a la derecha) y encima la cabeza de su dibujo
-const GUSANO = { rb: 32, alto: 140, cabeza: 178, rc: 50 };   // grueso, dónde acaba el cuerpo, dónde va el centro de la cabeza, radio de la cabeza
+// El cuerpo es una imagen de klein (img/armas_extra/gusano.png) al mismo tamaño de píxel que los personajes, para que cuadre con la cabeza.
+// Medidas en píxeles del sprite: dónde va la imagen respecto a los pies y dónde queda la barbilla
+const GUSANO = { dx: -58, dy: -118, barbilla: -102 };
+// dónde acaba la barbilla (con la barba) de cada uno, en píxeles de su celda quieto0
+// a los que tienen la oreja más baja, lo ancho del recorte les llega más abajo
+const OREJA = { cerdo: 12, concu: 12, edgar: 12, heman: 12, miquel: 20, moya: 20, prosikito: 20, silver: 12, timpi: 28 };
+// a quien tiene la cabeza pequeña en su dibujo se le agranda
+const TAMAÑO_CABEZA = { manza: 1.25 };
+const BARBILLA = { cerdo: 108, concu: 121, dani: 104, edgar: 112, garri: 111, heman: 108, jaume: 99, manza: 93, miquel: 117, moya: 114,
+  negro: 106, pirul: 100, poti: 104, prosikito: 112, rubi: 105, salva: 108, silver: 111, timpi: 117 };
 function dibujaGusano(c, img, d, pose) {
-  const { rb, alto, cabeza, rc } = GUSANO, anda = c.andando || (c.estado === 'suelo' && Math.abs(c.vx) > 0.3);
-  const ola = anda ? Math.sin(J.t / 3) : Math.sin(J.t / 25) * 0.25, salta = c.estado !== 'suelo';
-  // la curva: la cola por el suelo hacia atrás y el cuerpo que sube
-  const P0 = [salta ? -30 : -70, salta ? -70 : -rb], P1 = [30 + ola * 14, -rb * (salta ? 2.6 : 1.4)], P2 = [6 + ola * 6, -alto];
-  const bez = t => { const u = 1 - t; return [u * u * P0[0] + 2 * u * t * P1[0] + t * t * P2[0], u * u * P0[1] + 2 * u * t * P1[1] + t * t * P2[1]]; };
-  const tramo = (w, col) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(...P0); g.quadraticCurveTo(...P1, ...P2); g.stroke(); };
-  tramo(rb * 2 + 7, '#3a1a24'); tramo(rb * 2, '#f2a0ae');
-  g.save(); g.translate(5, -5); tramo(rb * 0.9, '#ffd0d8'); g.restore();
-  // anillos y el pañuelo del equipo
-  g.strokeStyle = 'rgba(160,70,90,.55)'; g.lineWidth = 3;
-  for (let i = 1; i <= 5; i++) { const t = i / 7, [x, y] = bez(t), [x2, y2] = bez(t + 0.01), a = Math.atan2(y2 - y, x2 - x) + Math.PI / 2; g.beginPath(); g.moveTo(x - Math.cos(a) * rb * 0.9, y - Math.sin(a) * rb * 0.9); g.lineTo(x + Math.cos(a) * rb * 0.9, y + Math.sin(a) * rb * 0.9); g.stroke(); }
-  { const [x, y] = bez(0.93); g.fillStyle = c.eq.col; g.fillRect(x - rb - 3, y - 8, rb * 2 + 6, 14); g.fillStyle = c.eq.osc; g.fillRect(x - rb - 3, y + 4, rb * 2 + 6, 3); }
-  // la cabeza: el trozo de su dibujo alrededor de la cara, en un círculo
-  const h = d.heridas && d.heridas[pose], cx = h && h.f && h.b ? (h.f[0] + h.b[0]) / 2 : d.cabeza[0], cy = h && h.f && h.b ? (h.f[1] + h.b[1]) / 2 : d.cabeza[1];
-  const hx = P2[0] + 4, hy = -cabeza + (anda ? Math.abs(ola) * 3 : 0);
-  g.save(); g.beginPath(); g.arc(hx, hy, rc, 0, 7); g.clip();
-  g.translate(hx - (cx - OX), hy - (cy - OY)); celda(img, d, pose); g.restore();
-  g.save(); g.translate(hx - (cx - OX), hy - (cy - OY)); dibujaHeridas(c, d, pose); g.restore();
+  const G0 = GUSANO, cuerpo = imagenArma('gusano'), anda = c.andando || (c.estado === 'suelo' && Math.abs(c.vx) > 0.3), salta = c.estado !== 'suelo';
+  // al andar se balancea y se encoge un poco; quieto respira
+  const sk = anda ? Math.sin(J.t / 3.5) * 0.12 : salta ? -0.08 : Math.sin(J.t / 30) * 0.02, sq = anda ? Math.abs(Math.sin(J.t / 3.5)) * 0.06 : Math.sin(J.t / 22) * 0.015;
+  const sy = 1 - sq, desp = y => [-sk * y * sy, y * sy];   // dónde acaba un punto del cuerpo con ese balanceo
+  g.save(); g.transform(1, 0, -sk, sy, 0, 0);
+  if (cuerpo) g.drawImage(cuerpo, G0.dx, G0.dy, cuerpo.naturalWidth, cuerpo.naturalHeight);
+  else { g.fillStyle = '#f3a5b4'; g.fillRect(-20, -110, 40, 110); }
+  g.restore();
+  // la cabeza: su dibujo recortado por la mandíbula (la silueta del pelo es la del propio dibujo), apoyada en el cuello.
+  // La barbilla de cada uno está medida a mano en su postura quieto0; en las demás posturas se mueve lo que se mueva la frente
+  const h0 = d.heridas && d.heridas.quieto0, h = d.heridas && d.heridas[pose];
+  const [mx, my] = h && h0 && h.f && h0.f ? [h.f[0] - h0.f[0], h.f[1] - h0.f[1]] : [0, 0];
+  const cx = d.cabeza[0] + 5 + mx - OX, ey = d.cabeza[1] + 4 + my - OY, chin = (BARBILLA[c.id] ?? d.cabeza[1] + 28) + 1 + my - OY;
+  const [qx, qy] = desp(G0.barbilla), tx = 29 + qx - cx, ty = qy - chin + (anda ? Math.abs(Math.sin(J.t / 3.5)) * 2 : 0);
+  const k = TAMAÑO_CABEZA[c.id] || 1, pon = () => { g.translate(tx + cx, ty + chin); g.scale(k, k); g.translate(-cx, -chin); };   // agrandada desde la barbilla
+  g.save(); pon();
+  g.beginPath();   // por encima de los ojos todo (pelo, orejas, nuca); por debajo, solo la mandíbula hasta la barbilla
+  const ej = ey - 8 + (OREJA[c.id] || 0);   // a la altura de las orejas acaba lo ancho (más abajo asoman cuellos de camisa por la nuca)
+  g.moveTo(cx - 80, ey - 100); g.lineTo(cx + 80, ey - 100); g.lineTo(cx + 80, ej);
+  g.lineTo(cx + 31, ej); g.ellipse(cx, ej, 31, chin - ej, 0, 0, Math.PI); g.lineTo(cx - 80, ej); g.closePath();
+  g.clip(); celda(img, d, pose); g.restore();
+  g.save(); pon(); dibujaHeridas(c, d, pose); g.restore();
   // el arma, delante del cuerpo
-  if (pose === 'apunta0') { g.save(); g.translate(rb * 0.8, -alto * 0.75); g.rotate(c.angulo * Math.PI / 180); g.scale(1 / S, 1 / S); dibujoArma(armaDe(c).id, 0, 'mano'); g.restore(); }
+  if (pose === 'apunta0') { const [ax, ay] = desp(-70); g.save(); g.translate(26 + ax, ay); g.rotate(c.angulo * Math.PI / 180); g.scale(1 / S, 1 / S); dibujoArma(armaDe(c).id, 0, 'mano'); g.restore(); }
 }
 
 // Signos de desgaste: pintados sobre la ilustración (herramientas/heridas_cucs.py) y pegados
