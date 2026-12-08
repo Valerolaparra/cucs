@@ -93,7 +93,7 @@ function explota(x, y, r, dano, op = {}) {
   // los objetos también saltan, y las mierdas y masclets cercanos se disparan
   for (const o of J.obj) {
     if (o.muerto) continue;
-    const d = Math.hypot(o.x - x, o.y - y);
+    const d = OBJETOS[o.tipo].distancia ? OBJETOS[o.tipo].distancia(o, x, y) : Math.hypot(o.x - x, o.y - y);   // la planta mira todo el tallo
     if (d > r * 1.8) continue;
     if (o.tipo === 'mierda' && !o.pisada) { o.pisada = true; o.cuenta = 30; }
     if (OBJETOS[o.tipo].explosion && d < r + 12) OBJETOS[o.tipo].explosion(o);
@@ -531,7 +531,7 @@ function pasoObjetos() {
     o.acum = (o.acum ?? 1) + LENTO;
     while (o.acum >= 1 && !o.muerto) {
       o.acum -= 1; o.ax = o.x; o.ay = o.y;
-      if (o.tipo !== 'coet' && !o.suelo && !o.rodando) o.vx += J.viento * VIENTO;
+      if (o.tipo !== 'coet' && !o.suelo && !o.rodando && !o.sinViento) o.vx += J.viento * VIENTO;
       OBJETOS[o.tipo].paso(o);
     }
   }

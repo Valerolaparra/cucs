@@ -441,9 +441,9 @@ function municionInicial(a) {
   const m = J.modoJuego ?? 1;
   if (a.id === 'pasar' || a.id === 'toalla') return Infinity;
   if (m === 3) return Infinity;
-  if (m === 2) return a.especial || a.super ? 1 : a.municion === Infinity ? Infinity : Math.max(1, a.municion);
+  if (m === 2) return a.especial || a.super ? 0 : a.municion === Infinity ? Infinity : Math.max(1, a.municion);   // a tope: cada uno su especial; las superdestructivas van saliendo
   if (m === 0) return BASICAS_PROGRESIVO.includes(a.id) ? a.municion : 0;
-  return nivelDe(a) === 'normal' ? a.municion : 0;   // normal: las más bestias y las superdestructivas salen más tarde
+  return nivelDe(a) === 'normal' && !esMedia(a) ? a.municion : 0;   // normal: al principio las flojitas; las demás y las superdestructivas salen más tarde
 }
 // Orden en que se desbloquean: primero las normales (de menos a más destructivas), luego las especiales,
 // luego las más destructivas de cada grupo y al final las superdestructivas
@@ -452,13 +452,27 @@ function ordenDesbloqueo() {
   return [...de('normal'), '*especiales', ...de('fuerte'), ...de('super')];
 }
 // En el modo normal todo eso llega por rondas (una ronda = un turno de cada equipo)
-const ETAPAS_NORMAL = [{ ronda: 2, nivel: 'especial' }, { ronda: 4, nivel: 'fuerte' }, { ronda: 6, nivel: 'super' }];
+const ETAPAS_NORMAL = [{ ronda: 1, nivel: 'media' }, { ronda: 2, nivel: 'especial' }, { ronda: 4, nivel: 'fuerte' }, { ronda: 6, nivel: 'super' }];
+const MEDIA_DESDE = 4;   // en el modo normal, las normales que destrozan esto o más no están al principio del todo
+const esMedia = a => nivelDe(a) === 'normal' && (DESTRUCCION[a.id] ?? 0) >= MEDIA_DESDE;
+// En el modo a tope las superdestructivas salen de una en una, una cada ronda, de menos a más bestia
+function etapasATope() {
+  if ((J.modoJuego ?? 1) !== 2 || !J.equipos.length) return;
+  const ronda = Math.floor(J.turnos / J.equipos.length);
+  const supers = ARMAS.filter(a => a.super).sort((a, b) => (DESTRUCCION[a.id] ?? 9) - (DESTRUCCION[b.id] ?? 9));
+  while ((J.superSig || 0) < Math.min(ronda, supers.length)) {
+    const a = supers[J.superSig = (J.superSig || 0) + 1, J.superSig - 1];
+    for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, 1);
+    J.nueva = { id: a.id, t: 150 }; aviso(`¡SUPERDESTRUCTIVA: ${a.nombre}!`); titulo('¡SUPERDESTRUCTIVA!', '#ff3a3a', 4, 90);
+  }
+}
 function etapasNormal() {
   if ((J.modoJuego ?? 1) !== 1 || !J.equipos.length) return;
   const ronda = Math.floor(J.turnos / J.equipos.length);
   while (J.etapa < ETAPAS_NORMAL.length && ronda >= ETAPAS_NORMAL[J.etapa].ronda) {
     const n = ETAPAS_NORMAL[J.etapa++].nivel;
     if (n === 'especial') { J.especialesListos = true; aviso('¡YA SE PUEDEN USAR LAS ESPECIALES!'); titulo('¡ESPECIALES!', '#ffd23f', 4, 90); continue; }
+    if (n === 'media') { for (const a of ARMAS) if (esMedia(a)) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1); aviso('¡LLEGAN MÁS ARMAS!'); titulo('¡MÁS ARMAS!', '#7ad0ff', 4, 90); continue; }
     for (const a of ARMAS) if (nivelDe(a) === n) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1);
     aviso(n === 'fuerte' ? '¡LLEGAN LAS ARMAS MÁS BESTIAS!' : '¡SUPERDESTRUCTIVAS DESBLOQUEADAS!');
     titulo(n === 'fuerte' ? '¡MÁS DESTRUCCIÓN!' : '¡SUPERDESTRUCTIVAS!', n === 'fuerte' ? '#ff9f1c' : '#ff3a3a', 4, 100);
@@ -480,7 +494,7 @@ function empiezaPartida(equipos) {
   J.fondo = new Image(); J.fondo.src = `fondos/${esc.id}.jpg`;
   J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, cucs: [], sig: 0, arma: 'coet',
     municion: Object.fromEntries(ARMAS.map(a => [a.id, municionInicial(a)])) }));
-  J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.especialesListos = (J.modoJuego ?? 1) >= 2;
+  J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.especialesListos = (J.modoJuego ?? 1) >= 2;
   J.cucs = [];
   J.equipos.forEach((eq, i) => equipos[i].forEach(p => { const c = nuevoCuc(p, eq); eq.cucs.push(c); J.cucs.push(c); hoja(p.id); }));
   const sitios = sitiosLibres(J.cucs.length);
@@ -504,7 +518,7 @@ function empiezaTurno() {
   J.cucs.forEach(o => { o.paraguas = false; });
   J.diana = null;
   if ((J.modoJuego ?? 1) === 0 && J.turnos > 0) desbloquea();
-  etapasNormal();
+  etapasNormal(); etapasATope();
   const vivos = J.equipos.filter(e => vivosDe(e).length);
   if (vivos.length <= 1) { acaba(vivos[0]); return; }
   do { J.turnoEq = (J.turnoEq + 1) % J.equipos.length; } while (!vivosDe(J.equipos[J.turnoEq]).length);
@@ -816,11 +830,20 @@ function cursorObjetivo(c, arma) {
     J.cursor = null; tras(c, 'retirada'); SONIDO.especial();
     rotulo('¡AHÍ VIENE LA AVIONETA!', c.x, c.y - 90, { tam: 1.5, col: '#ffe070', vida: 70 });
   } else if (arma.id === 'alcantarilla') {
+    // primero a quién se traga (un rival) y luego dónde sale
+    if (!k.presa) {
+      const p = J.cucs.filter(o => o !== c && vivo(o) && !o.invisible && Math.hypot(o.x - k.x, o.y - ALTO_CUC / 2 - k.y) < 50).sort((a, b) => Math.hypot(a.x - k.x, a.y - k.y) - Math.hypot(b.x - k.x, b.y - k.y))[0];
+      if (!p) { aviso('PRIMERO ELIGE A QUIÉN SE TRAGA'); return; }
+      if (p.estado !== 'suelo' || !sueloAlcantarilla(p.x, p.y)) { aviso('TIENE QUE ESTAR EN EL SUELO'); return; }
+      k.presa = p; aviso('AHORA ELIGE DÓNDE SALE'); SONIDO.menu(); return;
+    }
     const ys = sueloAlcantarilla(k.x, k.y);
     if (ys === null) { aviso('TIENE QUE SER JUSTO ENCIMA DEL SUELO'); return; }
     gasta(c, 'alcantarilla');
-    J.obj.push({ tipo: 'alcantarilla', cuc: c, ox: c.x, oy: c.y, dx: k.x, dy: ys, t: 0, activo: true });
-    J.cursor = null; J.fase = 'espera'; J.faseT = 0;
+    const p = k.presa;
+    J.obj.push({ tipo: 'alcantarilla', cuc: p, ox: p.x, oy: p.y, dx: k.x, dy: ys, t: 0, activo: true });
+    habla(p, pick(['¡EH! ¡QUE ME CAIGO!', '¿PERO QUÉ...?', '¡SOCORRO!']), true);
+    J.cursor = null; tras(c, 'retirada');
   } else if (arma.id === 'pale') {
     if (J.palesTurno >= 1) { aviso('UNO POR TURNO'); return; }
     const ang = PALE_ANG[k.ang] * Math.PI / 180;
@@ -845,7 +868,7 @@ function imagenPale() {
 }
 
 // Armas a las que se les elige el tiempo (1 a 5 segundos), cada una con el suyo
-const CON_MECHA = { traca: 'MECHA DE LA TRACA', cerveza: 'TIEMPO DE LAS BIRRAS', boladrac: 'MECHA DE LA BOLA', borracho: 'MECHA DEL BORRACHO' };
+const CON_MECHA = { traca: 'MECHA DE LA TRACA', cerveza: 'TIEMPO DE LAS BIRRAS', boladrac: 'MECHA DE LA BOLA', borracho: 'MECHA DEL BORRACHO', corda: 'MECHA DE LA CORDÀ' };
 const mechaDe = (eq, id) => (eq.mechas && eq.mechas[id]) || 3;
 function ponMecha(eq, id, v) { (eq.mechas = eq.mechas || {})[id] = v; }
 function menuArmas(eq) {
@@ -986,6 +1009,7 @@ function dibujaPartida() {
   }
   dibujaMarcador();
   dibujaEfectosPantalla();
+  if (pantallaBandera) pantallaBandera();   // el tapado con la bandera del Amunt solo ve el escudo
   if (J.menuArmas) dibujaMenuArmas();
   if (J.pausa) {
     g.fillStyle = 'rgba(8,6,14,.7)'; g.fillRect(0, 0, PW, PH);
@@ -1039,6 +1063,7 @@ function dibujaCursor(c) {
     g.save(); g.translate(x, y); g.rotate(ang); g.globalAlpha = 0.75; g.imageSmoothingEnabled = false;
     g.drawImage(img, -img.width / 2 * z, -img.height / 2 * z, img.width * z, img.height * z); g.restore(); g.globalAlpha = 1;
   } else if (a.id === 'alcantarilla') {
+    if (k.presa) { const [px, py] = aPantalla(k.presa.x, k.presa.y - ALTO_CUC / 2); g.strokeStyle = '#9be564'; g.lineWidth = 2 * z; g.setLineDash([5, 5]); g.beginPath(); g.arc(px, py, 30 * z, 0, 7); g.moveTo(px, py); g.lineTo(x, y); g.stroke(); g.setLineDash([]); }
     const ys = sueloAlcantarilla(k.x, k.y), ok = ys !== null;
     const yy = ok ? aPantalla(k.x, ys)[1] : y;
     g.globalAlpha = 0.6; g.fillStyle = ok ? '#9be564' : '#ff5050';
@@ -1174,7 +1199,7 @@ function filasMenu(L) {
 function dibujaMenuArmas() {
   const eq = J.actual.eq, L = J.lista || ARMAS, filas = filasMenu(L), cs = Math.min(22, Math.floor((PH / U - 56) / filas.length)) * U;
   const LW = Math.max(...filas.map(f => anchoTxt(f.nombre))) + 10 * U;
-  const w = Math.max(LW + MENU_COLS * cs + 14 * U, Math.max(...L.map(a => anchoTxt(a.desc))) + 16 * U), h = filas.length * cs + 50 * U;
+  const w = Math.max(LW + MENU_COLS * cs + 14 * U, Math.max(...L.map(a => anchoTxt(a.nombre + ' (ESPECIAL)') * 1.5)) + 16 * U), h = filas.length * cs + 38 * U;
   const x0 = PW / 2 - w / 2, y0 = Math.max(2 * U, PH / 2 - h / 2), gx = x0 + (w - LW - MENU_COLS * cs) / 2 + LW;
   caja(x0, y0, w, h, 'rgba(12,8,22,.92)', eq.col);
   txt('ARMAS', PW / 2, y0 + 4 * U, { tam: 2, col: DEGRADADO.oro, alinea: 'centro' });
@@ -1193,8 +1218,7 @@ function dibujaMenuArmas() {
     });
   });
   const a = L[J.selArma] || L[0];
-  txt(a.nombre + (a.especial ? ' (ESPECIAL)' : ''), PW / 2, y0 + h - 24 * U, { tam: 1.5, col: '#ffffff', alinea: 'centro' });
-  txt(a.desc, PW / 2, y0 + h - 11 * U, { col: '#b0b0d0', alinea: 'centro' });
+  txt(a.nombre + (a.especial ? ' (ESPECIAL)' : ''), PW / 2, y0 + h - 14 * U, { tam: 1.5, col: '#ffffff', alinea: 'centro' });
   if (J.mechaSel) dibujaMechaSel(eq);
 }
 function dibujaMechaSel(eq) {
@@ -1214,7 +1238,7 @@ function dibujaMechaSel(eq) {
 // ---------------------------------------------------------------------
 const OPC_MODO = ['AL AZAR', 'ELIGIENDO POR TURNOS'];
 const MODOS_JUEGO = ['PROGRESIVO', 'NORMAL', 'A TOPE', 'ARMAGEDÓN'];
-const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'LAS ARMAS DE SIEMPRE', 'TODOS TIENEN TODAS LAS ARMAS', 'TODAS LAS ARMAS, INFINITAS'];
+const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS'];
 const nombreEsc = i => i === ESCENARIOS.length ? 'AL AZAR' : ESCENARIOS[i].nombre;
 const fondosMenu = {};
 function fondoMenu(id) { if (!fondosMenu[id]) { fondosMenu[id] = new Image(); fondosMenu[id].src = `fondos/${id}.jpg`; } return fondosMenu[id]; }

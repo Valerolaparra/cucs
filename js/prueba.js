@@ -23,10 +23,12 @@ const Prueba = {
       const o = id === 'masaje' ? (PARAMS.has('companero') ? c.eq.cucs.find(x => x !== c && x.vida > 0) : c) : J.cucs.filter(o => o.eq !== c.eq && o.vida > 0).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
       if (J.cursor && o) {
         if ((id === 'grua' && J.cursor.presa) || (id === 'ovni' && J.cursor.presas)) { J.cursor.x = clamp(o.x + 260, 50, MW - 50); J.cursor.y = 150; }
+        else if (id === 'alcantarilla' && J.cursor.presa) { for (let d = 40; d < 600; d += 6) for (const x of [c.x - d, c.x + d]) { const y = Terreno.sueloBajo(x, c.y - 200); if (J.cursor.x === undefined || !J.cursor.ok) if (sueloAlcantarilla(x, y - 4) !== null) { J.cursor.x = x; J.cursor.y = y - 4; J.cursor.ok = true; } } }
+        else if (id === 'alcantarilla') { J.cursor.x = o.x; J.cursor.y = o.y - 20; this.otra = 20; }
         else { J.cursor.x = o.x; J.cursor.y = o.y - (id === 'masaje' || id === 'grua' || id === 'ovni' ? 30 : +(PARAMS.get('alto') ?? 120)); if (id === 'grua' || id === 'ovni') this.otra = 20; }
       }
       // armas nuevas: dónde se pone el cursor respecto al rival más cercano
-      const AJUSTE = { ascensor: [0, -30], trampa: [30, -20], planta: [40, -20], avispero: [50, -60], amunt: [0, -30] };
+      const AJUSTE = { ascensor: [0, -30], trampa: [30, -20], planta: [40, -20], avispero: [50, -60], amplificador: [-120, -20], portales: [60, -80] };
       if (J.cursor && o && AJUSTE[id]) { J.cursor.x = o.x + AJUSTE[id][0]; J.cursor.y = o.y + AJUSTE[id][1]; }
       if (J.cursor && id === 'dragon') { J.cursor.x = 30; J.cursor.y = AGUA_Y - 20; }
       teclasToque.add('Space');
@@ -132,3 +134,27 @@ if (PARAMS.get('prueba') === 'pisatrampa') Prueba.paso = function () {
   if (t === 400) { teclasAbajo.delete('ArrowRight'); teclasAbajo.delete('ArrowLeft'); }
   if (t % 30 === 0) { if (!Array.isArray(J.registro)) J.registro = []; { const tr = J.obj.find(o => o.tipo === 'trampa'); J.registro.push([J.turnos, c.id, Math.round(c.x), Math.round(c.y), c.vida, !!c.atrapado, tr && [Math.round(tr.x), Math.round(tr.y), tr.suelo, tr.cerrada]]); } }
 };
+// ?prueba=rompe: pone una planta, una trampa y un avispero y les da con escopeta, explosión, coet y se mira la planta llegar abajo
+if (PARAMS.get('prueba') === 'rompe') Prueba.paso = function () {
+  const c = J.actual; if (J.fase !== 'turno' || !c || this.fin) return;
+  const t = J.faseT, R = J.registro = J.registro || {};
+  const ver = () => J.obj.filter(o => ['planta', 'trampa', 'avispero'].includes(o.tipo)).map(o => [o.tipo, !o.muerto, o.vida ?? null]);
+  if (t === 3) {
+    const x = c.x + 200, y = Terreno.sueloBajo(x, c.y - 200);
+    J.obj.push({ tipo: 'trampa', x: c.x - 150, y: Terreno.sueloBajo(c.x - 150, c.y - 200) - 5, vx: 0, vy: 0, r: 5, t: 0, activo: true });
+    J.obj.push({ tipo: 'avispero', x: c.x - 300, y: Terreno.sueloBajo(c.x - 300, c.y - 200) - 9, cae: true, vx: 0, vy: 0, r: 9, t: 0, ultimo: new Map(), enfado: 0 });
+    J.obj.push({ tipo: 'planta', x, y, alto: 220, crece: 220, vida: 100, mordidos: new Map(), dueño: null, t: 100, activo: true });
+    R.inicio = ver();
+  }
+  if (t === 60) { const tr = J.obj.find(o => o.tipo === 'trampa'); R.escopetaTrampa = golpeaObjetos(tr.x, tr.y - 2, 10); R.trasEscopeta = ver(); }
+  if (t === 70) { const p = J.obj.find(o => o.tipo === 'planta'); R.dbg = [p.x, p.y, p.alto, !!p.bocado, OBJETOS.planta.puntos(p).map(q => q.map(Math.round)), OBJETOS.planta.distancia(p, p.x + 2, p.y - p.alto * 0.5)]; R.escopetaPlanta = golpeaObjetos(p.x + 2, p.y - p.alto * 0.5, 10); R.trasEscopeta2 = ver(); }
+  if (t === 80) { const p = J.obj.find(o => o.tipo === 'planta'); explota(p.x + 30, p.y - p.alto * 0.8, 30, 0); R.trasExplosion = ver(); }
+  if (t === 90) { const a = J.obj.find(o => o.tipo === 'avispero'); J.obj.push({ tipo: 'coet', x: a.x - 60, y: a.y - 12, vx: 6, vy: 0, rot: 0, t: 7, activo: true }); }
+  if (t === 110) { R.trasCoet = ver(); this.fin = true; }
+};
+// con ?prueba=splinter: apunta el túnel de la rata y mira luego si está hueco
+if (PARAMS.get('prueba') === 'splinter') { const antes = Prueba.paso; Prueba.paso = function () { antes.call(this); const r = J.obj.find(o => o.tipo === 'rata'); if (r) this.rata = r; if (this.rata && J.t % 20 === 0) { const q = this.rata; J.registro = { modo: q.modo, xy: [q.x, q.y].map(Math.round), t: q.t, n: q.perfil.length, pf: q.perfil[Math.round(Math.abs(q.x - q.x0) / 4)], hondo: q.hondo, sol: Terreno.solido(q.x, q.y - 14), sup: Math.round(Terreno.sueloBajo(q.x, q.y - 120)) }; } }; }
+// ?prueba=niveles: qué armas hay en cada nivel y su destrucción
+if (PARAMS.get('prueba') === 'niveles') Prueba.paso = function () { J.registro = ARMAS.filter(a => a.tipo !== 'pronto').map(a => [a.id, nivelDe(a), DESTRUCCION[a.id] ?? null, a.municion === Infinity ? 'inf' : a.municion]); };
+// ?prueba=ciego: al del turno le ponen la bandera del Amunt como si se la hubieran puesto antes
+if (PARAMS.get('prueba') === 'ciego') Prueba.paso = function () { const c = J.actual; if (J.fase === 'inicio' && c && !this.hecho) { this.hecho = 1; c.bandera = true; J.obj.push({ tipo: 'bandera', c, t: 0, puesta: J.turnos - 1 }); } J.registro = { musica: Musica.actual, ciego: J.obj.some(o => o.tipo === 'bandera' && o.ciego), actual: c && c.id, fase: J.fase }; };

@@ -24,7 +24,7 @@ const ESPECIALES = [
   { id: 'desaparece', de: 'salva', nombre: 'DESAPARECE', tipo: 'usa', desc: 'INVISIBLE E INTOCABLE HASTA SU TURNO.' },
   { id: 'perreo', de: 'concu', nombre: 'PERREO', tipo: 'accion', desc: 'LOS DE CERCA BAILAN Y PIERDEN EL TURNO.' },
   { id: 'patrulla', de: 'manza', nombre: 'COCHE PATRULLA', tipo: 'deja', desc: 'CRUZA ATROPELLANDO AL QUE PILLA.' },
-  { id: 'pollo', de: 'edgar', nombre: 'HAMBURGUESA GIGANTE', tipo: 'objetivo', desc: 'CAE DEL CIELO UNA HAMBURGUESA ENORME.' },
+  { id: 'pollo', de: 'edgar', nombre: 'LLUVIA DE ALITAS', tipo: 'objetivo', desc: 'LLUEVEN ALITAS, HAMBURGUESAS, MUSLOS Y PATATAS. CADA UNO EXPLOTA AL CAER.' },
   { id: 'piso', de: 'timpi', nombre: 'SE VENDE PISO', tipo: 'objetivo', desc: 'EL SUELO DE ESA ZONA SE HUNDE.' },
   { id: 'farola', de: 'poti', nombre: 'FAROLA', tipo: 'directo', desc: 'ARRANCA UNA FAROLA Y LA DEJA CAER.' },
 ];
@@ -41,7 +41,7 @@ function gasta(c, id) {
   if (a.especial && a.de === c.id && !c.especialUsado && J.especialesListos !== false) { c.especialUsado = true; return; }
   if (c.eq.municion[id] !== Infinity) c.eq.municion[id] = Math.max(0, (c.eq.municion[id] || 0) - 1);
 }
-function listaArmas(c) { return ARMAS.filter(a => a.tipo !== 'pronto' && (!a.especial || quedan(c, a.id) > 0)); }
+function listaArmas(c) { return ARMAS.filter(a => a.tipo !== 'pronto' && quedan(c, a.id) > 0); }   // las que no tienes no salen: así son sorpresa
 const vivo = o => o.estado !== 'muerto' && o.estado !== 'ahogado' && o.vida > 0;
 
 // Utilidades de dibujo en el mundo
@@ -882,7 +882,7 @@ function txtMundo(t, x, y, k = 1) {
 
 // Iconos de las especiales (para el menú y la mano), centrados en 0,0, unos 22 de lado
 const ICONO_ESP = { moto: 'moto', forca: 'forca', ronda: 'ronda', ascensor: 'ascensor', chut: 'balon', grua: 'gancho', piara: 'cerdo', pintura: 'rodillo', masaje: 'aceite',
-  alarma: 'alarma', pantallazo: 'monitor', cubitos: 'cubito', desaparece: 'puf', perreo: 'radio', patrulla: 'patrulla', pollo: 'hamburguesa', piso: 'cartel', farola: 'farola' };
+  alarma: 'alarma', pantallazo: 'monitor', cubitos: 'cubito', desaparece: 'puf', perreo: 'radio', patrulla: 'patrulla', pollo: 'alita', piso: 'cartel', farola: 'farola' };
 function dibujoEspecial(id) {
   if (ICONO_ESP[id] && pintaImg(ICONO_ESP[id], 22, false, id === 'piara' || id === 'patrulla')) return;
   switch (id) {

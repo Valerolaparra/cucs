@@ -18,7 +18,7 @@ const NUEVAS = [
   { id: 'taladro', nombre: 'TALADRO', tipo: 'apunta', municion: 2, desc: 'CAVA UN TÚNEL HACIA DONDE APUNTAS.' },
   { id: 'escalera', nombre: 'ESCALERA', tipo: 'usa', municion: 2, desc: 'PONE UNOS ESCALONES DELANTE. NO GASTA EL TURNO.' },
   { id: 'paraguas', nombre: 'PARAGUAS', tipo: 'usa', municion: 2, desc: 'CAES FLOTANDO Y NO TE HACES DAÑO. TAMBIÉN EN EL AIRE.' },
-  { id: 'patinete', nombre: 'PATINETE', tipo: 'usa', municion: 1, desc: '5 SEGUNDOS CORRIENDO MUY RÁPIDO. NO GASTA EL TURNO.' },
+  { id: 'patinete', nombre: 'PATINETE', tipo: 'usa', municion: 1, desc: '5 SEGUNDOS CORRIENDO MUY RÁPIDO Y ATROPELLANDO. LUEGO SE ACABA EL TURNO.' },
   { id: 'wallapop', nombre: 'ENVÍO WALLAPOP', tipo: 'objetivo', municion: 1, desc: 'TE ENVÍAS DONDE QUIERAS. LLEGAS EN EL TURNO SIGUIENTE.' },
   { id: 'ladrillos', nombre: 'LADRILLOS', tipo: 'objetivo', municion: 3, desc: 'LEVANTA UNA PARED DE LADRILLO. NO GASTA EL TURNO.' },
   { id: 'dron', nombre: 'DRON', tipo: 'usa', municion: 1, desc: 'LO LLEVAS CON LAS FLECHAS. DISPARA PARA SOLTAR LA BOMBA.' },
@@ -412,7 +412,7 @@ Object.assign(OBJETOS, {
     paso(o) {
       const c = o.cuc; o.t++;
       c.motoT = 300 - o.t;
-      if (!vivo(c) || o.t >= 300 || J.fase !== 'turno') { c.enMoto = false; c.patinete = false; o.muerto = true; return; }
+      if (!vivo(c) || o.t >= 300 || J.fase !== 'turno') { c.enMoto = false; c.patinete = false; o.muerto = true; if (J.fase === 'turno' && vivo(c)) tras(c, 'espera'); return; }   // al bajarse se acaba el turno
       if (c.estado === 'suelo') {
         const dir = Entrada.tiene('izq') ? -1 : Entrada.tiene('der') ? 1 : 0;
         if (dir) { c.dir = dir; c.giroT = 0; for (let k = 0; k < 3 && c.estado === 'suelo'; k++) anda(c, dir); c.andando = false; if (o.t % 6 === 0) tono(900, 950, 0.04, 'triangle', 0.02); }

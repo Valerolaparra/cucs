@@ -15,6 +15,7 @@ const BICHOS = [
 ];
 for (const a of BICHOS) { ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG[a.id] = { t: 26 }; }
 SPEC_IMG.boladrac = { t: 18 };
+const SPLINTER_HONDO = 54, SPLINTER_TUNEL = 21, SPLINTER_HUECO = 150;   // a qué profundidad cava, radio del túnel, el desnivel más grande que puede salvar cavando (más es un barranco)
 LANZADOS.add('boladrac'); LANZADOS.add('borracho');   // a cámara lenta como la traca
 SPEC_IMG.borracho = { t: 22 };
 
@@ -82,11 +83,21 @@ Object.assign(ESP, {
     for (let k = 0; k < 5; k++) tono(1800 + k * 150, 2400, 0.05, 'square', 0.03, AC ? AC.currentTime + k * 0.06 : null);
     return 'retirada';
   },
-  splinter(c, k) {
+  splinter(c, k) {   // ver SPLINTER_*
     // va a por el personaje más cercano a la diana (si no hay nadie cerca, al sitio marcado)
     let obj = null, mejor = 140;
     for (const o of J.cucs) if (o !== c && vivo(o)) { const d = Math.hypot(o.x - k.x, o.y - ALTO_CUC / 2 - k.y); if (d < mejor) { mejor = d; obj = o; } }
-    J.obj.push({ tipo: 'rata', x: c.x + c.dir * 16, y: c.y, vx: 0, vy: 0, r: 7, dir: c.dir, t: 0, obj, tx: k.x, ty: k.y, dueño: c, activo: true, camara: true });
+    // tiene que poder llegar cavando: va por debajo del suelo siguiéndolo, así que no puede haber agua ni un barranco en medio
+    const tx = obj ? obj.x : k.x, ty = obj ? obj.y : Terreno.sueloBajo(k.x, k.y - 20);
+    const x0 = c.x + c.dir * 16;
+    let puede = ty < AGUA_Y - 4, sup = c.y; const perfil = [];   // el suelo de antes de cavar, cada 4 píxeles
+    for (let x = x0, d = Math.sign(tx - x0) || 1; puede && (tx - x) * d > -4; x += d * 4) {
+      const s2 = Terreno.sueloBajo(x, Math.max(0, sup - 120));
+      if (s2 >= AGUA_Y || Math.abs(s2 - sup) > SPLINTER_HUECO) puede = false;
+      perfil.push(sup = s2);
+    }
+    if (!puede) { aviso('SPLINTER NO PUEDE LLEGAR CAVANDO'); return null; }
+    J.obj.push({ tipo: 'rata', x: x0, y: c.y, vx: 0, vy: 0, r: 7, dir: Math.sign(tx - x0) || c.dir, t: 0, obj, tx, ty, x0, perfil, dueño: c, activo: true, camara: true });
     rotulo(obj ? `¡A POR ${obj.p.nombre}!` : '¡A POR ÉL!', c.x, c.y - ALTO_CUC - 24, { tam: 1.5, col: '#e8b0b8', vida: 70 });
     return 'retirada';
   },
@@ -162,10 +173,10 @@ Object.assign(OBJETOS, {
       // 4 salidas de medio segundo: cada una elige un lado, sale disparado hacia allí echando fuego por detrás
       o.loco++;
       if (--o.dirT <= 0) {
-        if (o.salida >= 4) { explota(o.x, o.y, 28, 20, { texto: '¡PAM!' }); o.muerto = true; return; }
+        if (o.salida >= 4) { explota(o.x, o.y, o.radio ?? 28, o.dano ?? 40, { texto: '¡PAM!' }); o.muerto = true; return; }   // el doble que antes (20); los de la cordà más
         o.salida = (o.salida || 0) + 1;
         o.lado = Math.random() < 0.5 ? -1 : 1; o.sube = rnd(-0.45, 0.15);   // sobre todo de lado, a veces algo hacia arriba
-        o.dirT = Math.round(30 * LENTO);
+        o.dirT = Math.round(60 * LENTO);   // cada salida dura un segundo
         tono(300, 900, 0.15, 'sawtooth', 0.05); chasquido(0.08, 0.15, 1500);
       }
       const vel = 4.2;
@@ -276,7 +287,7 @@ Object.assign(OBJETOS, {
         const quieta = o.rueda || Math.hypot(o.vx, o.vy) < 1, abre = quieta ? 22 : 48;
         for (let k = 0; k < 9; k++) {
           const a = rnd(0, Math.PI * 2), d = k === 0 ? 0 : rnd(0.3, 1) * abre;
-          J.obj.push({ tipo: 'petardazo', x: o.x + Math.cos(a) * d, y: o.y + Math.sin(a) * d * 0.8, t: -k * 2 - Math.round(rnd(0, 2)), r: 30, dano: 6, texto: k === 0 ? '¡PA-PA-PA-PAM!' : false, activo: true });
+          J.obj.push({ tipo: 'petardazo', x: o.x + Math.cos(a) * d, y: o.y + Math.sin(a) * d * 0.8, t: -k * 2 - Math.round(rnd(0, 2)), r: 30, dano: 12, texto: k === 0 ? '¡PA-PA-PA-PAM!' : false, activo: true });
         }
         const [c1, c2] = BOLA_COLOR[o.col];
         for (let i = 0; i < 26; i++) particula({ tipo: 'chispa', x: o.x, y: o.y, vx: rnd(-5, 5), vy: rnd(-6, 2), r: rnd(1.5, 3), vida: rnd(20, 40), g: 0.08, col: i % 2 ? c1 : c2 });
@@ -347,32 +358,28 @@ Object.assign(OBJETOS, {
         if (o.pega > 50) { for (let k = 0; k < 14; k++) particula({ tipo: 'humo', x: o.x + rnd(-8, 8), y: o.y - rnd(0, 24), vx: rnd(-1, 1), vy: rnd(-1, 0), r: 3, vida: 30, col: '#d8d0e0' }); o.muerto = true; }
         return;
       }
-      if (o.t > 1200) { rotulo('SE HA CANSADO', o.x, o.y - 30, { col: '#e8b0b8', vida: 50 }); o.muerto = true; return; }
-      const sigue = o.obj && vivo(o.obj), tx = sigue ? o.obj.x : o.tx, ty = sigue ? o.obj.y : o.ty;
-      const cava = (x, y) => { if (o.t % 3 === 0) { Terreno.agujero(x, y, 17, false); particula({ tipo: 'tierra', x, y: y - 6, vx: rnd(-2, 2), vy: rnd(-2.5, -0.5), g: G, r: 1.5, col: Terreno.esc.capas.tierra[0], vida: 30 }); } if (o.t % 8 === 0) tono(140, 120, 0.05, 'sawtooth', 0.03); };
+      if (o.t > 2400) { rotulo('SE HA CANSADO', o.x, o.y - 30, { col: '#e8b0b8', vida: 50 }); o.muerto = true; return; }
+      // va cavando un túnel que se ve, todo el camino: baja, va en línea recta por debajo y sube debajo de él
+      const cava = (x, y) => { if (o.t % 2 === 0) { Terreno.agujero(x, y, SPLINTER_TUNEL, false); if (o.t % 4 === 0) particula({ tipo: 'tierra', x, y: y - 6, vx: rnd(-2, 2), vy: rnd(-2.5, -0.5), g: G, r: 1.5, col: Terreno.esc.capas.tierra[0], vida: 30 }); } if (o.t % 8 === 0) tono(140, 120, 0.05, 'sawtooth', 0.03); };
       o.modo = o.modo || 'baja';
-      if (o.modo === 'cae') {   // sin tierra debajo: cae (y si es al agua, se pierde)
-        o.vy = Math.min(o.vy + G, 6); o.y += o.vy;
-        if (Terreno.chocaCirculo(o.x, o.y, o.r)) { o.vy = 0; o.modo = 'baja'; o.hondo = 0; }
-        return;
-      }
-      if (o.modo === 'baja') {   // se mete en la tierra
-        o.y += 1.2; o.hondo = (o.hondo || 0) + 1.2; cava(o.x, o.y - 14);
-        if (o.hondo > 46) o.modo = 'tunel';
-        return;
-      }
-      if (o.modo === 'tunel') {   // avanza bajo tierra siguiendo el suelo, unos 34 por debajo
-        if (Math.abs(tx - o.x) < 14) { o.modo = 'sube'; return; }
-        o.dir = Math.sign(tx - o.x); o.x += o.dir * 1.4;
-        const sup = Terreno.sueloBajo(o.x, Math.max(0, o.y - 120));
-        if (sup >= AGUA_Y || sup > o.y + 60) { o.modo = 'cae'; o.vy = 0; rotulo('¡UY!', o.x, o.y - 40, { col: '#e8b0b8', vida: 40 }); return; }
-        o.y += clamp(sup + 46 - o.y, -1.2, 1.2);
+      const hacia = (x, y, v) => { const dx = x - o.x, dy = y - o.y, d = Math.hypot(dx, dy); if (d <= v) { o.x = x; o.y = y; return true; } o.x += dx / d * v; o.y += dy / d * v; if (Math.abs(dx) > 1) o.dir = Math.sign(dx); return false; };
+      if (o.modo === 'baja') { o.y += 1.2; o.hondo = (o.hondo || 0) + 1.2; cava(o.x, o.y - 14); if (o.hondo >= SPLINTER_HONDO) o.modo = 'tunel'; return; }
+      if (o.modo === 'tunel') {   // avanza bajo tierra siguiendo el suelo, abriendo una zanja que se ve
+        if (Math.abs(o.tx - o.x) < 3) { o.modo = 'sube'; return; }
+        o.x += Math.sign(o.tx - o.x) * Math.min(1.4, Math.abs(o.tx - o.x));
+        const sup = o.perfil[clamp(Math.round(Math.abs(o.x - o.x0) / 4), 0, o.perfil.length - 1)];
+        o.y += clamp(sup + SPLINTER_HONDO - o.y, -2.5, 2.5);
         cava(o.x + o.dir * 6, o.y - 14);
         return;
       }
-      if (o.modo === 'sube') {   // sale debajo de él
+      if (o.modo === 'sube') {   // sale debajo de él (si se ha movido un poco, a donde esté)
+        const v = o.obj && vivo(o.obj) && Math.abs(o.obj.x - o.x) < 60 ? o.obj : null;
+        if (v) o.x += clamp(v.x - o.x, -1, 1);
         o.y -= 1.4; cava(o.x, o.y - 18);
-        if (o.y <= ty || !Terreno.chocaCirculo(o.x, o.y - 4, 5)) { o.y = Math.min(o.y, ty); o.pega = 1; o.dir = sigue ? (o.obj.x >= o.x ? 1 : -1) : o.dir; tono(400, 200, 0.1, 'square', 0.05); }
+        if (o.y <= (v ? v.y : o.ty) || !Terreno.chocaCirculo(o.x, o.y - 4, 5)) {
+          o.y = Math.min(o.y, v ? v.y : o.ty); o.pega = 1; o.obj = v; o.dir = v ? (v.x >= o.x ? 1 : -1) : o.dir; tono(400, 200, 0.1, 'square', 0.05);
+          if (!v) rotulo('¿DÓNDE ESTÁ?', o.x, o.y - 40, { col: '#e8b0b8', vida: 50 });
+        }
       }
     },
     dibuja(o) {
@@ -429,14 +436,33 @@ Object.assign(OBJETOS, {
         g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + Math.cos(a - ab) * R, by + Math.sin(a - ab) * R); g.lineTo(bx + Math.cos(a + ab) * R, by + Math.sin(a + ab) * R); g.closePath(); g.fill();
       }
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = fade;
-      // bola de espejos
-      const rb = 16 * U;
-      g.fillStyle = '#20202a'; g.fillRect(bx - U, 0, 2 * U, by - rb);
-      g.fillStyle = '#9aa0b0'; g.beginPath(); g.arc(bx, by, rb, 0, 7); g.fill();
-      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
-        if (i * i + j * j > 10) continue;
-        const brilla = (i * 7 + j * 3 + Math.floor(o.t / 4)) % 5 === 0;
-        g.fillStyle = brilla ? '#ffffff' : (i + j) % 2 ? '#c8d0e0' : '#6a7080'; g.fillRect(bx + i * rb / 3.5 - rb / 8, by + j * rb / 3.5 - rb / 8, rb / 4.4, rb / 4.4);
+      // bola de espejos: grande, se balancea y gira; por toda la pantalla pasan los puntitos de luz que refleja
+      const rb = 30 * U, bxx = bx + Math.sin(o.t / 50) * 6 * U, im = imagenArma('discoball');
+      for (let i = 0; i < 46; i++) {
+        const a = i * 2.39996 + o.t * 0.006 * (i % 3 ? 1 : -1), r = (0.15 + ((i * 37) % 100) / 100 * 0.9) * Math.max(PW, PH) * 0.6;
+        const px = bxx + Math.cos(a) * r * 1.3, py = by + rb + Math.abs(Math.sin(a)) * r;
+        g.globalAlpha = fade * (0.35 + 0.35 * Math.sin(o.t / 7 + i)); g.fillStyle = XIMO_COLORES[(i + beat) % XIMO_COLORES.length];
+        g.fillRect(px - 2 * U, py - 2 * U, 4 * U, 4 * U);
+      }
+      g.globalAlpha = fade;
+      g.strokeStyle = '#20202a'; g.lineWidth = 2 * U; g.beginPath(); g.moveTo(bx, 0); g.lineTo(bxx, by - rb); g.stroke();
+      if (im) {
+        g.save(); g.translate(bxx, by); g.rotate(Math.sin(o.t / 50) * 0.08);
+        const w = rb * 2.3, h = im.naturalHeight * w / im.naturalWidth; g.imageSmoothingEnabled = true; g.drawImage(im, -w / 2, -h / 2, w, h);
+        g.restore();
+      } else {
+        g.fillStyle = '#9aa0b0'; g.beginPath(); g.arc(bxx, by, rb, 0, 7); g.fill();
+        for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+          if (i * i + j * j > 10) continue;
+          const brilla = (i * 7 + j * 3 + Math.floor(o.t / 4)) % 5 === 0;
+          g.fillStyle = brilla ? '#ffffff' : (i + j) % 2 ? '#c8d0e0' : '#6a7080'; g.fillRect(bxx + i * rb / 3.5 - rb / 8, by + j * rb / 3.5 - rb / 8, rb / 4.4, rb / 4.4);
+        }
+      }
+      // destellos que van saltando por la bola
+      for (let k = 0; k < 3; k++) {
+        const f = (o.t + k * 9) % 27 / 27, a = Math.floor((o.t + k * 9) / 27) * 2.1 + k * 2, dx = Math.cos(a) * rb * 0.6, dy = Math.sin(a) * rb * 0.6, q = Math.sin(f * Math.PI) * 7 * U;
+        g.globalAlpha = fade * Math.sin(f * Math.PI); g.fillStyle = '#ffffff';
+        g.fillRect(bxx + dx - q, by + dy - U * 0.6, 2 * q, U * 1.2); g.fillRect(bxx + dx - U * 0.6, by + dy - q, U * 1.2, 2 * q);
       }
       g.restore();
     },

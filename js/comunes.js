@@ -342,7 +342,7 @@ Object.assign(OBJETOS, {
   },
   chupito: {
     paso(o) {
-      o.t++; o.vy += G; o.rot += 0.25;
+      o.t++; o.vy += G; o.rot += 0.25; if (o.para && vivo(o.para)) { o.x = o.para.x; o.vx = 0; }   // el de la ronda loca va a su cabeza
       const pasos = Math.ceil(Math.hypot(o.vx, o.vy) / 2);
       for (let i = 0; i < pasos; i++) {
         o.x += o.vx / pasos; o.y += o.vy / pasos;
