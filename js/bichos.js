@@ -97,7 +97,7 @@ Object.assign(ESP, {
       perfil.push(sup = s2);
     }
     if (!puede) { aviso('SPLINTER NO PUEDE LLEGAR CAVANDO'); return null; }
-    J.obj.push({ tipo: 'rata', x: x0, y: c.y, vx: 0, vy: 0, r: 7, dir: Math.sign(tx - x0) || c.dir, t: 0, obj, tx, ty, x0, perfil, dueño: c, activo: true, camara: true });
+    J.obj.push({ tipo: 'rata', fija: true, esperaEntera: true, x: x0, y: c.y, vx: 0, vy: 0, r: 7, dir: Math.sign(tx - x0) || c.dir, t: 0, obj, tx, ty, x0, perfil, dueño: c, activo: true, camara: true });
     rotulo(obj ? `¡A POR ${obj.p.nombre}!` : '¡A POR ÉL!', c.x, c.y - ALTO_CUC - 24, { tam: 1.5, col: '#e8b0b8', vida: 70 });
     return 'retirada';
   },
@@ -366,7 +366,7 @@ Object.assign(OBJETOS, {
       if (o.modo === 'baja') { o.y += 1.2; o.hondo = (o.hondo || 0) + 1.2; cava(o.x, o.y - 14); if (o.hondo >= SPLINTER_HONDO) o.modo = 'tunel'; return; }
       if (o.modo === 'tunel') {   // avanza bajo tierra siguiendo el suelo, abriendo una zanja que se ve
         if (Math.abs(o.tx - o.x) < 3) { o.modo = 'sube'; return; }
-        o.x += Math.sign(o.tx - o.x) * Math.min(1.4, Math.abs(o.tx - o.x));
+        o.x += Math.sign(o.tx - o.x) * Math.min(2, Math.abs(o.tx - o.x));
         const sup = o.perfil[clamp(Math.round(Math.abs(o.x - o.x0) / 4), 0, o.perfil.length - 1)];
         o.y += clamp(sup + SPLINTER_HONDO - o.y, -2.5, 2.5);
         cava(o.x + o.dir * 6, o.y - 14);

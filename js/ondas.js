@@ -18,6 +18,7 @@ Object.assign(ARMA.amunt, { tipo: 'usa', desc: 'PONTE AL LADO DE ALGUIEN Y TÁPA
 ICONO_DE.amunt = 'bandera'; SPEC_IMG.bandera = { t: 28 };
 ARMA.alcantarilla.desc = 'ELIGE A UN RIVAL Y LUEGO DÓNDE QUIERES QUE SALGA: SE LO TRAGA UNA ALCANTARILLA Y SALE POR OTRA.';
 
+const ANG_AMPLI = [0, -45, -90, -135, 180];   // hacia dónde puede mirar el amplificador (grados; negativo es hacia arriba)
 const AMPLI_TURNOS = 5, AMPLI_R = 460, AMPLI_FUERZA = 11, AMPLI_ABRE = 0.55;   // turnos que dura, hasta dónde llegan las ondas, empuje a bocajarro, medio ángulo del cono
 const ULTRA_R = 150, ULTRA_FUERZA = 8, ULTRA_CADA = 34;
 const CORDA_N = 10, CORDA_DAÑO = 60;   // un borracho normal explota con 40: la cordà un 50% más
@@ -41,8 +42,8 @@ Himno.toca = function () { if (this.audio && this.audio.readyState >= 2 && Music
 Himno.para = function () { if (this.audio) this.audio.pause(); };
 
 // una onda: arco (o círculo entero si abre es null) que se agranda y empuja una vez a cada uno que pilla
-function lanzaOnda(x, y, { dir = 0, abre = null, rmax, fuerza, salvo = null, col = '#9ad8ff', pillados = new Set() }) {   // pillados compartido: varias ondas seguidas empujan una sola vez
-  J.obj.push({ tipo: 'onda', x, y, r: 6, rmax, dir, abre, fuerza, salvo, col, pillados, activo: true });
+function lanzaOnda(x, y, { ang = 0, abre = null, rmax, fuerza, salvo = null, col = '#9ad8ff', pillados = new Set() }) {   // pillados compartido: varias ondas seguidas empujan una sola vez
+  J.obj.push({ tipo: 'onda', x, y, r: 6, rmax, ang, abre, fuerza, salvo, col, pillados, activo: true });
 }
 
 Object.assign(ESP, {
@@ -50,8 +51,8 @@ Object.assign(ESP, {
     const ys = Terreno.sueloBajo(k.x, k.y - 20);
     if (ys >= AGUA_Y - 6 || ys - k.y > 160) { aviso('TIENE QUE SER ENCIMA DEL SUELO'); return null; }
     if (J.cucs.some(o => vivo(o) && Math.abs(o.x - k.x) < 18 && Math.abs(o.y - ys) < 30)) { aviso('HAY ALGUIEN EN MEDIO'); return null; }
-    const dir = k.x >= c.x ? 1 : -1;   // mira hacia el lado contrario al tuyo
-    J.obj.push({ tipo: 'amplificador', x: k.x, y: ys - 14, vx: 0, vy: 0, r: 12, dir, restan: AMPLI_TURNOS, turno: J.turnos, t: 0, emite: 0, dueño: c });
+    const ang = ANG_AMPLI[k.angI ?? (k.x >= c.x ? 0 : ANG_AMPLI.length - 1)] * Math.PI / 180, dir = Math.cos(ang) < -0.01 ? -1 : 1;   // la dirección se elige con saltar
+    J.obj.push({ tipo: 'amplificador', x: k.x, y: ys - 14, vx: 0, vy: 0, r: 12, ang, dir, restan: AMPLI_TURNOS, turno: J.turnos, t: 0, emite: 0, dueño: c });
     tono(110, 220, 0.25, 'square', 0.06); chasquido(0.1, 0.2, 800);
     rotulo('¡A TODO VOLUMEN!', k.x, ys - 60, { tam: 1.5, col: '#ff9f1c', vida: 60 });
     return 'retirada';
@@ -70,9 +71,9 @@ Object.assign(ESP, {
   corda(c, f, hx, hy, dx, dy) {
     const a0 = Math.atan2(dy, dx), mecha = Math.round(mechaDe(c.eq, 'corda') * 60 * LENTO);
     for (let i = 0; i < CORDA_N; i++) {
-      const a = a0 + (i / (CORDA_N - 1) - 0.5) * 0.9 + rnd(-0.05, 0.05), v = (3 + f * 13) * rnd(0.75, 1.1);
+      const a = a0 + (i / (CORDA_N - 1) - 0.5) * 0.1, v = (3 + f * 13) * rnd(0.96, 1.04);   // salen todos juntos; se separan al acabarse la mecha
       J.obj.push({ tipo: 'borracho', x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 4, t: 0, rot: 0, giro: c.dir * rnd(0.2, 0.4), dueño: c, activo: true, camara: i === 0, quemados: new Map(),
-        mecha: mecha + Math.round(rnd(0, 20)), dano: CORDA_DAÑO, radio: 34 });
+        mecha, dano: CORDA_DAÑO, radio: 34 });
     }
     titulo('¡CORDÀ!', '#ff8a1c', 4, 80); SONIDO.aire();
     return 'proyectil';
@@ -101,7 +102,7 @@ Object.assign(OBJETOS, {
         if (!vivo(v) || v.invisible || v === o.salvo || o.pillados.has(v)) continue;
         const dx = v.x - o.x, dy = v.y - ALTO_CUC / 2 - o.y, d = Math.hypot(dx, dy);
         if (Math.abs(d - o.r) > 14) continue;
-        if (o.abre !== null) { const a = Math.atan2(dy, dx * o.dir); if (Math.abs(a) > o.abre) continue; }
+        if (o.abre !== null) { const a = Math.atan2(Math.sin(Math.atan2(dy, dx) - o.ang), Math.cos(Math.atan2(dy, dx) - o.ang)); if (Math.abs(a) > o.abre) continue; }
         o.pillados.add(v);
         const f = o.fuerza * Math.max(0.15, 1 - d / o.rmax), ux = dx / (d || 1), uy = dy / (d || 1);
         empuja(v, ux * f, Math.min(uy * f, 0) - f * 0.35);
@@ -117,8 +118,7 @@ Object.assign(OBJETOS, {
         g.globalAlpha = a * (1 - k * 0.3); g.lineWidth = (3.5 - k) * z;
         g.beginPath();
         if (o.abre === null) g.arc(sx, sy, r, 0, 7);
-        else if (o.dir > 0) g.arc(sx, sy, r, -o.abre, o.abre);
-        else g.arc(sx, sy, r, Math.PI - o.abre, Math.PI + o.abre);
+        else g.arc(sx, sy, r, o.ang - o.abre, o.ang + o.abre);
         g.stroke();
       }
       g.restore();
@@ -133,7 +133,7 @@ Object.assign(OBJETOS, {
       if (o.emite) {
         o.emite++;
         if (o.emite % 16 === 2) {
-          lanzaOnda(o.x + o.dir * 16, o.y - 6, { dir: o.dir, abre: AMPLI_ABRE, rmax: AMPLI_R, fuerza: AMPLI_FUERZA, pillados: o.pillados, col: pick(['#ffe066', '#ff9f1c', '#9ad8ff']) });
+          lanzaOnda(o.x + Math.cos(o.ang) * 16, o.y - 10 + Math.sin(o.ang) * 16, { ang: o.ang, abre: AMPLI_ABRE, rmax: AMPLI_R, fuerza: AMPLI_FUERZA, pillados: o.pillados, col: pick(['#ffe066', '#ff9f1c', '#9ad8ff']) });
           tono(80, 60, 0.25, 'square', 0.12); chasquido(0.06, 0.2, 300);
           J.temblor = Math.max(J.temblor, 2);
         }
@@ -237,6 +237,7 @@ ROMPIBLES.push('amplificador');
     else { g.fillStyle = '#ff8a1c'; g.beginPath(); g.arc(0, 0, lado / 2, 0, 7); g.fill(); }
     g.restore();
     txt('¡AMUNT VALÈNCIA!', PW / 2, PH * 0.88, { tam: 2.5, col: '#ff8a1c', alinea: 'centro', sombra: true });
+    if (J.actual) txt(`TURNO DE ${J.actual.p.nombre}`, PW / 2, PH * 0.06, { tam: 2.5, col: J.actual.eq.col, alinea: 'centro', sombra: true });
   };
 }
 

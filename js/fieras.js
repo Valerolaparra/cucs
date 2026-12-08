@@ -132,7 +132,7 @@ Object.assign(ESP, {
     return 'carro';   // se pilota como el dron
   },
   perforadora(c, f, hx, hy, dx, dy) {
-    J.obj.push({ tipo: 'perforadora', x: c.x + dx * 22, y: c.y - 30 + dy * 22, dx, dy, t: 0, dueño: c, pillados: new Set(), activo: true, camara: true });
+    J.obj.push({ tipo: 'perforadora', x: c.x + dx * 22, y: c.y - 30 + dy * 22, dx, dy, t: 0, dueño: c, pillados: new Set(), activo: true, camara: true, fija: true, esperaEntera: true });
     c.accion = null; tono(120, 160, 0.5, 'sawtooth', 0.06);
     return 'retirada';
   },

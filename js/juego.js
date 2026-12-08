@@ -20,7 +20,7 @@ const TIEMPO_TURNO = 45 * 60, TIEMPO_RETIRADA = 5 * 60;
 const J = {
   pantalla: 'titulo', frames: 0, t: 0,
   // configuración
-  nEquipos: 2, modo: 0, modoJuego: 1, escenario: 0, filaCfg: 0,
+  nEquipos: 2, modo: 0, modoJuego: 1, escenario: 0, filaCfg: 0, gusano: (() => { try { return !!localStorage.getItem('cucs_gusano'); } catch (e) { return false; } })(),
   // partida
   cucs: [], equipos: [], obj: [], part: [], rotulos: [], destellos: [], trazas: [],
   viento: 0, temblor: 0, actual: null, fase: 'inicio', faseT: 0, reloj: 0, turnoEq: -1,
@@ -61,6 +61,9 @@ function objetivoCamara() {
   // (si el que ha tirado se mueve durante la retirada, se le sigue a él)
   if (J.fase === 'retirada' && J.foco && (Entrada.tiene('izq') || Entrada.tiene('der') || Entrada.tiene('salto'))) J.focoSuelta = true;
   if (J.fase === 'muertes' && J.muriendo) return [J.muriendo.x, J.muriendo.y - 40];
+  // lo que hay que ver entero (Splinter cavando, la perforadora) manda sobre todo lo demás
+  const fija = J.obj.find(o => o.fija && !o.muerto);
+  if (fija) return [fija.x, fija.y - 40];
   if (J.foco && !J.focoSuelta && ['retirada', 'espera', 'muertes'].includes(J.fase)) return J.foco.c ? [J.foco.c.x, J.foco.c.y - 40] : [J.foco.x, J.foco.y - 40];
   const cam = J.obj.find(o => o.camara && o.activo && (o.t ?? 0) >= 0);
   if (cam && cam.tipo === 'ovni') return [cam.x, cam.y + 110];
@@ -175,6 +178,7 @@ function dibujaCuc(c) {
   // chafado por la moto: aplastado contra el suelo y luego se recupera
   if (c.chafado > J.t) { const k = Math.min(1, (c.chafado - J.t) / 20); g.scale(1 + 0.4 * k, 1 - 0.7 * k); }
   g.scale(c.dir * z, z);
+  if (J.gusano) { dibujaGusano(c, img, d, pose); g.restore(); return; }
   if (c.estado === 'vuela') { g.save(); g.translate(-60, -150); g.scale(1 / S, 1 / S); dibujoArma('extintor'); g.restore(); }
   celda(img, d, pose);
   if (c.estado === 'cava' && !c.cavaDir) { g.save(); g.scale(1 / S, 1 / S); g.translate(13 + Math.sin(J.t * 2.3) * 0.8, -ALTO_CUC * 0.36 + (J.t % 3) * 1.2); pintaImg('martillo', 44); g.restore(); }
@@ -190,6 +194,31 @@ function dibujaCuc(c) {
     dibujoArma(a.id, 0, 'mano');
   }
   g.restore();
+}
+
+// Modo gusano: cuerpo de gusano dibujado (en píxeles del sprite, los pies en 0,0, mirando a la derecha) y encima la cabeza de su dibujo
+const GUSANO = { rb: 32, alto: 140, cabeza: 178, rc: 50 };   // grueso, dónde acaba el cuerpo, dónde va el centro de la cabeza, radio de la cabeza
+function dibujaGusano(c, img, d, pose) {
+  const { rb, alto, cabeza, rc } = GUSANO, anda = c.andando || (c.estado === 'suelo' && Math.abs(c.vx) > 0.3);
+  const ola = anda ? Math.sin(J.t / 3) : Math.sin(J.t / 25) * 0.25, salta = c.estado !== 'suelo';
+  // la curva: la cola por el suelo hacia atrás y el cuerpo que sube
+  const P0 = [salta ? -30 : -70, salta ? -70 : -rb], P1 = [30 + ola * 14, -rb * (salta ? 2.6 : 1.4)], P2 = [6 + ola * 6, -alto];
+  const bez = t => { const u = 1 - t; return [u * u * P0[0] + 2 * u * t * P1[0] + t * t * P2[0], u * u * P0[1] + 2 * u * t * P1[1] + t * t * P2[1]]; };
+  const tramo = (w, col) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(...P0); g.quadraticCurveTo(...P1, ...P2); g.stroke(); };
+  tramo(rb * 2 + 7, '#3a1a24'); tramo(rb * 2, '#f2a0ae');
+  g.save(); g.translate(5, -5); tramo(rb * 0.9, '#ffd0d8'); g.restore();
+  // anillos y el pañuelo del equipo
+  g.strokeStyle = 'rgba(160,70,90,.55)'; g.lineWidth = 3;
+  for (let i = 1; i <= 5; i++) { const t = i / 7, [x, y] = bez(t), [x2, y2] = bez(t + 0.01), a = Math.atan2(y2 - y, x2 - x) + Math.PI / 2; g.beginPath(); g.moveTo(x - Math.cos(a) * rb * 0.9, y - Math.sin(a) * rb * 0.9); g.lineTo(x + Math.cos(a) * rb * 0.9, y + Math.sin(a) * rb * 0.9); g.stroke(); }
+  { const [x, y] = bez(0.93); g.fillStyle = c.eq.col; g.fillRect(x - rb - 3, y - 8, rb * 2 + 6, 14); g.fillStyle = c.eq.osc; g.fillRect(x - rb - 3, y + 4, rb * 2 + 6, 3); }
+  // la cabeza: el trozo de su dibujo alrededor de la cara, en un círculo
+  const h = d.heridas && d.heridas[pose], cx = h && h.f && h.b ? (h.f[0] + h.b[0]) / 2 : d.cabeza[0], cy = h && h.f && h.b ? (h.f[1] + h.b[1]) / 2 : d.cabeza[1];
+  const hx = P2[0] + 4, hy = -cabeza + (anda ? Math.abs(ola) * 3 : 0);
+  g.save(); g.beginPath(); g.arc(hx, hy, rc, 0, 7); g.clip();
+  g.translate(hx - (cx - OX), hy - (cy - OY)); celda(img, d, pose); g.restore();
+  g.save(); g.translate(hx - (cx - OX), hy - (cy - OY)); dibujaHeridas(c, d, pose); g.restore();
+  // el arma, delante del cuerpo
+  if (pose === 'apunta0') { g.save(); g.translate(rb * 0.8, -alto * 0.75); g.rotate(c.angulo * Math.PI / 180); g.scale(1 / S, 1 / S); dibujoArma(armaDe(c).id, 0, 'mano'); g.restore(); }
 }
 
 // Signos de desgaste: pintados sobre la ilustración (herramientas/heridas_cucs.py) y pegados
@@ -609,7 +638,7 @@ function pasoPartida() {
     case 'espera': {
       for (const o of J.cucs) if (o.estado === 'cuerda') sueltaCuerda(o);   // al acabar el turno se suelta la cuerda
       // por si algo se queda atascado, a los 15 segundos se sigue igualmente
-      const ximo = J.obj.some(o => (o.tipo === 'ximo' || o.tipo === 'ovni') && !o.muerto);   // la discoteca se espera entera
+      const ximo = J.obj.some(o => (o.tipo === 'ximo' || o.tipo === 'ovni' || o.esperaEntera) && !o.muerto);   // la discoteca (y Splinter, la perforadora) se esperan enteras
       if (J.faseT > 900 && !ximo) { for (const o of J.obj) if (o.activo && !o.cuc && !o.presa) o.activo = false; for (const o of J.cucs) if (o.estado === 'volando' || o.estado === 'aire') { asienta(o); if (pisa(o.x, o.y)) { o.estado = 'suelo'; o.vx = o.vy = 0; } } }
       if (!ximo && (todoQuieto() || J.faseT > 1200) && J.faseT > 30 && !(J.foco && J.t - J.foco.t < 100 && J.faseT < 300)) { J.fase = 'muertes'; J.faseT = 0; J.muriendo = null; }
       break;
@@ -814,6 +843,7 @@ function cursorObjetivo(c, arma) {
   if (Entrada.tiene('arr')) k.y -= v; if (Entrada.tiene('aba')) k.y += v;
   k.x = clamp(k.x, 20, MW - 20); k.y = clamp(k.y, 20, AGUA_Y - 10);
   if (arma.id === 'pale' && (Entrada.pulsa('salto') || Entrada.pulsa('atras'))) { k.ang = (k.ang + 1) % 6; SONIDO.menu(); }
+  if (arma.id === 'amplificador' && (Entrada.pulsa('salto') || Entrada.pulsa('atras'))) { k.angI = ((k.angI ?? (k.x >= c.x ? 0 : ANG_AMPLI.length - 1)) + 1) % ANG_AMPLI.length; SONIDO.menu(); }
   if (Entrada.pulsa('armas') || (Entrada.pulsa('volver') && !Entrada.pulsa('salto'))) { J.cursor = null; return; }
   if (!Entrada.pulsa('fuego')) return;
   const eq = c.eq;
@@ -1086,6 +1116,10 @@ function dibujaCursor(c) {
   } else if (a.id === 'wallapop') {
     const ok = !chocaCuerpo(k.x, k.y) && !Terreno.solido(k.x, k.y - 4);
     g.globalAlpha = 0.6; g.fillStyle = ok ? '#13c1ac' : '#ff5050'; g.fillRect(x - 8 * z, y - ALTO_CUC * z, 16 * z, ALTO_CUC * z); g.globalAlpha = 1;
+  } else if (a.id === 'amplificador') {   // hacia dónde irán las ondas
+    const an = ANG_AMPLI[k.angI ?? (k.x >= c.x ? 0 : ANG_AMPLI.length - 1)] * Math.PI / 180, L = 90 * z;
+    g.strokeStyle = 'rgba(255,224,102,.85)'; g.lineWidth = 2 * z;
+    for (let i = 1; i <= 3; i++) { g.beginPath(); g.arc(x, y, L * i / 3, an - AMPLI_ABRE, an + AMPLI_ABRE); g.stroke(); }
   } else if (a.id === 'avioneta') {
     g.strokeStyle = 'rgba(255,255,255,.5)'; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
   }
@@ -1119,24 +1153,7 @@ function dibujaMarcador() {
     const a = armaDe(c), m = quedan(c, a.id);
     caja(44 * U, 6 * U, 170 * U, 22 * U);
     g.save(); g.translate(56 * U, 17 * U); g.scale(U * 0.7, U * 0.7); dibujoArma(a.id, 0, 'icono'); g.restore();
-    txt(a.nombre + (m === Infinity ? '' : ` ×${m}`), 70 * U, 10 * U, { col: '#ffe070' });
-    const ayudas = {
-      teclado: { carga: 'MANTÉN ESPACIO · TAB ARMAS', apunta: 'ESPACIO DISPARA · TAB ARMAS', deja: 'ESPACIO LO SUELTA · TAB ARMAS', directo: 'ESPACIO GOLPEA · TAB ARMAS', objetivo: 'ESPACIO ELEGIR SITIO · TAB ARMAS', usa: 'ESPACIO USAR · TAB ARMAS', accion: 'ESPACIO · TAB ARMAS', pronto: 'TAB ARMAS' },
-      mando: { carga: 'MANTÉN A · X ARMAS', apunta: 'A DISPARA · X ARMAS', deja: 'A LO SUELTA · X ARMAS', directo: 'A GOLPEA · X ARMAS', objetivo: 'A ELEGIR SITIO · X ARMAS', usa: 'A USAR · X ARMAS', accion: 'A · X ARMAS', pronto: 'X ARMAS' },
-      tactil: { carga: 'MANTÉN DISPARA', apunta: 'DISPARA', deja: 'DISPARA LO SUELTA', directo: 'DISPARA GOLPEA', objetivo: 'DISPARA ELIGE SITIO', usa: 'DISPARA PARA USAR', accion: 'DISPARA', pronto: 'ARMAS PARA CAMBIAR' },
-    };
-    let ayuda = ayudas[ctrl][a.tipo];
-    if (J.cursor) ayuda = { teclado: 'FLECHAS MOVER · ESPACIO AQUÍ', mando: 'CRUCETA MOVER · A AQUÍ', tactil: 'FLECHAS MOVER · DISPARA AQUÍ' }[ctrl] + (a.id === 'pale' ? { teclado: ' · ENTER GIRA', mando: ' · B GIRA', tactil: ' · SALTA GIRA' }[ctrl] : '');
-    if (c.chorro === 'humo') ayuda = 'LADOS ANDA · ARRIBA Y ABAJO APUNTA EL HUMO';
-    if (c.enMoto) ayuda = 'LADOS CONDUCE · ' + { teclado: 'ESPACIO O ENTER', mando: 'A O B', tactil: 'DISPARA O SALTA' }[ctrl] + ' SALTA';
-    if (c.estado === 'vuela') ayuda = 'ARRIBA O SALTA SUBE · LADOS · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' LO SUELTA';
-    if (a.id === 'forca' && J.diana && !J.cursor) ayuda = 'APUNTA · ' + { teclado: 'MANTÉN ESPACIO', mando: 'MANTÉN A', tactil: 'MANTÉN DISPARA' }[ctrl] + ' PARA LA FUERZA';
-    if (a.id === 'forca' && !J.diana && !J.cursor) ayuda = '1 ELIGE LA DIANA · 2 APUNTA Y CARGA';
-    if (J.fase === 'control' && J.obj.some(o => o.tipo === 'kinton')) ayuda = 'FLECHAS VUELA · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' SE QUEDA AHÍ';
-    if (J.fase === 'control' && J.obj.some(o => o.tipo === 'ovni' && !o.vuelve)) ayuda = 'FLECHAS VUELA · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + (J.obj.some(o => o.tipo === 'ovni' && o.presas.length) ? ' LOS SUELTA' : ' ABDUCE');
-    else if (J.fase === 'control' && J.obj.some(o => o.tipo === 'dron' && !o.vuelve)) ayuda = 'FLECHAS VUELA · ' + { teclado: 'ESPACIO', mando: 'A', tactil: 'DISPARA' }[ctrl] + ' SUELTA LA BOMBA';
-    if (CON_MECHA[a.id] && !J.cursor) ayuda = `${a.id === 'cerveza' ? 'TIEMPO' : 'MECHA'} ${mechaDe(c.eq, a.id)} S · ` + { teclado: 'TECLAS 1 A 5', mando: 'Y CAMBIA', tactil: 'BOTÓN MECHA' }[ctrl] + ' · O EN ARMAS';
-    txt(ayuda, 70 * U, 20 * U, { col: '#b0b0d0' });
+    txt(a.nombre + (m === Infinity ? '' : ` ×${m}`), 70 * U, 14 * U, { col: '#ffe070' });   // solo el nombre: sin explicaciones
     if (c.enMoto) { caja(44 * U, 30 * U, 60 * U, 6 * U); g.fillStyle = '#ffd23f'; g.fillRect(45 * U, 31 * U, 58 * U * Math.max(0, c.motoT) / 300, 4 * U); }
     if (c.estado === 'vuela') { caja(44 * U, 30 * U, 60 * U, 6 * U); g.fillStyle = '#e83a3a'; g.fillRect(45 * U, 31 * U, 58 * U * c.combustible / 100, 4 * U); }
   }
@@ -1277,7 +1294,7 @@ function dibujaTitulo() {
 }
 
 function pasoConfig() {
-  const filas = 5;
+  const filas = 6;
   if (Entrada.pulsa('arr')) { J.filaCfg = (J.filaCfg + filas - 1) % filas; SONIDO.menu(); }
   if (Entrada.pulsa('aba')) { J.filaCfg = (J.filaCfg + 1) % filas; SONIDO.menu(); }
   const d = Entrada.pulsa('izq') ? -1 : Entrada.pulsa('der') ? 1 : 0;
@@ -1287,10 +1304,11 @@ function pasoConfig() {
     if (J.filaCfg === 1) J.modo = (J.modo + 1) % 2;
     if (J.filaCfg === 2) J.modoJuego = (J.modoJuego + d + MODOS_JUEGO.length) % MODOS_JUEGO.length;
     if (J.filaCfg === 3) J.escenario = (J.escenario + d + ESCENARIOS.length + 1) % (ESCENARIOS.length + 1);
+    if (J.filaCfg === 4) { J.gusano = !J.gusano; try { localStorage.setItem('cucs_gusano', J.gusano ? '1' : ''); } catch (e) {} }
   }
   if (Entrada.pulsa('volver') && !Entrada.pulsa('aceptar')) { J.pantalla = 'titulo'; SONIDO.menu(); return; }
   if (Entrada.pulsa('fuego') || (Entrada.pulsa('aceptar') && !Entrada.pulsa('salto')) || (Entrada.pulsa('salto') && Entrada.control === 'teclado')) {
-    if (J.filaCfg < 4) { J.filaCfg = 4; SONIDO.menu(); return; }
+    if (J.filaCfg < 5) { J.filaCfg = 5; SONIDO.menu(); return; }
     SONIDO.ok();
     if (J.modo === 0) repartir();
     else { J.draft = { equipos: Array.from({ length: J.nEquipos }, () => []), turno: 0, sel: 0, ronda: 0 }; J.pantalla = 'elegir'; }
@@ -1311,7 +1329,7 @@ function repartir() {
 function dibujaConfig() {
   pintaFondoMenu(J.escenario < ESCENARIOS.length ? ESCENARIOS[J.escenario].id : 'penyarronya', 0.62);
   txt('NUEVA PARTIDA', PW / 2, PH * 0.1, { tam: 4, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
-  const filas = [['EQUIPOS', `${J.nEquipos} EQUIPOS`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['', '¡A JUGAR!']];
+  const filas = [['EQUIPOS', `${J.nEquipos} EQUIPOS`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['CUERPOS', J.gusano ? 'GUSANOS' : 'PERSONAS'], ['', '¡A JUGAR!']];
   const ult = filas.length - 1;
   filas.forEach(([a, b], i) => {
     const y = PH * 0.28 + i * 32 * U, sel = J.filaCfg === i;
@@ -1471,6 +1489,7 @@ if (PARAMS.has('plantilla')) Terreno.plantillaPrueba = PARAMS.get('plantilla');
 const arranquePrueba = () => {
 // Modos de prueba: ?demo=partida&equipos=2 · ?demo=elegir · ?pasos=N (simula N pasos antes de dibujar)
 if (PARAMS.has('modo')) J.modoJuego = +PARAMS.get('modo');
+if (PARAMS.has('gusano')) J.gusano = PARAMS.get('gusano') !== '0';
 if (PARAMS.get('demo') === 'partida') {
   const n = +(PARAMS.get('equipos') || 2); J.nEquipos = n; J.escenario = +(PARAMS.get('fondo') || 0);
   empiezaPartida(repartoAlAzar(n));
