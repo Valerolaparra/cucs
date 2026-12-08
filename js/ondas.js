@@ -24,10 +24,10 @@ const CORDA_N = 10, CORDA_DAÑO = 60;   // un borracho normal explota con 40: la
 const BANDERA_ALCANCE = 42;
 var pantallaBandera = null;
 
-// Himno: si en musica/ está himno.mp3 (no se publica) suena ese; si no, una marcha propia con el sintetizador
+// Himno: el primer minuto del himno del Valencia en 8 bits (musica/himno_8bit.mp3); si no carga, una marcha con el sintetizador
 const Himno = { audio: null };
-{ const carga = () => { if (Himno.audio) return; const a = new Audio('musica/himno.mp3'); a.preload = 'auto'; a.addEventListener('error', () => { Himno.audio = false; }); Himno.audio = a; };
-  for (const ev of ['keydown', 'pointerdown', 'touchstart']) addEventListener(ev, carga, { once: true }); }
+{ const carga = () => { if (Himno.audio !== null) return; const a = new Audio('musica/himno_8bit.mp3'); a.preload = 'auto'; a.loop = true; a.volume = 0.8; a.addEventListener('error', () => { Himno.audio = false; }); Himno.audio = a; };
+  for (const ev of ['keydown', 'pointerdown', 'touchstart']) addEventListener(ev, carga, { once: true }); setTimeout(carga, 5000); }
 TEMAS.himno = {
   bpm: 112,
   lead: 'G4 - C5 - C5 D5 E5 -  E5 - D5 C5 D5 - G4 -  G4 - D5 - D5 E5 F5 -  F5 - E5 D5 E5 - - -  ' +
@@ -204,6 +204,7 @@ Object.assign(OBJETOS, {
       if (!vivo(v)) { this.quita(o); return; }
       if (J.actual === v && J.turnos !== o.puesta && ['inicio', 'turno', 'control'].includes(J.fase)) {
         if (!o.ciego) { o.ciego = true; o.musica = Musica.actual; Himno.toca(); }
+        if (!Musica.activa) Himno.para();   // la tecla M también lo calla
       } else if (o.ciego) this.quita(o);
     },
     quita(o) {
