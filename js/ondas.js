@@ -27,7 +27,7 @@ var pantallaBandera = null;
 
 // Himno: el primer minuto del himno del Valencia en 8 bits (musica/himno_8bit.mp3); si no carga, una marcha con el sintetizador
 const Himno = { audio: null };
-{ const carga = () => { if (Himno.audio !== null) return; const a = new Audio('musica/himno_8bit.mp3'); a.preload = 'auto'; a.loop = true; a.volume = 0.8; a.addEventListener('error', () => { Himno.audio = false; }); Himno.audio = a; };
+{ const carga = () => { if (Himno.audio !== null) return; const a = new Audio('musica/himno_8bit.mp3'); a.preload = 'auto'; a.volume = 0.8; a.addEventListener('error', () => { Himno.audio = false; }); a.addEventListener('ended', () => Himno.acaba()); Himno.audio = a; };
   for (const ev of ['keydown', 'pointerdown', 'touchstart']) addEventListener(ev, carga, { once: true }); setTimeout(carga, 5000); }
 TEMAS.himno = {
   bpm: 112,
@@ -38,8 +38,12 @@ TEMAS.himno = {
   bateria: 'k . s . k k s .',
 };
 { const t = TEMAS.himno; t.leadN = trocea(t.lead); t.bajoN = trocea(t.bajo); t.batN = trocea(t.bateria); t.largo = t.leadN.length; }
-Himno.toca = function () { if (this.audio && this.audio.readyState >= 2 && Musica.activa) { Musica.para(); this.audio.currentTime = 0; this.audio.play().catch(() => Musica.toca('himno')); } else Musica.toca('himno'); };
+// el himno suena entero (65 s) aunque se acabe el turno de la bandera; la música de la partida vuelve cuando termina
+Himno.toca = function (despues) { this.despues = despues; if (this.audio && this.audio.readyState >= 2 && Musica.activa) { Musica.para(); this.audio.currentTime = 0; this.audio.play().catch(() => Musica.toca('himno')); } else Musica.toca('himno'); };
+Himno.suena = function () { return !!(this.audio && !this.audio.paused && !this.audio.ended); };
 Himno.para = function () { if (this.audio) this.audio.pause(); };
+setInterval(() => { if (!Musica.activa && Himno.suena()) Himno.para(); }, 250);   // la tecla M también lo calla
+Himno.acaba = function () { const d = this.despues; this.despues = null; Musica.actual = null; Musica.toca(d && d !== 'himno' ? d : pick(PELEAS)); };
 
 // una onda: arco (o círculo entero si abre es null) que se agranda y empuja una vez a cada uno que pilla
 function lanzaOnda(x, y, { ang = 0, abre = null, rmax, fuerza, salvo = null, col = '#9ad8ff', pillados = new Set() }) {   // pillados compartido: varias ondas seguidas empujan una sola vez
@@ -203,13 +207,12 @@ Object.assign(OBJETOS, {
       const v = o.c;
       if (!vivo(v)) { this.quita(o); return; }
       if (J.actual === v && J.turnos !== o.puesta && ['inicio', 'turno', 'control'].includes(J.fase)) {
-        if (!o.ciego) { o.ciego = true; o.musica = Musica.actual; Himno.toca(); }
-        if (!Musica.activa) Himno.para();   // la tecla M también lo calla
+        if (!o.ciego) { o.ciego = true; Himno.toca(Musica.actual); }
       } else if (o.ciego) this.quita(o);
     },
     quita(o) {
       o.muerto = true; o.c.bandera = false;
-      if (o.ciego) { Himno.para(); Musica.toca(o.musica && o.musica !== 'himno' ? o.musica : pick(PELEAS)); rotulo('¡FUERA BANDERA!', o.c.x, o.c.y - ALTO_CUC - 30, { tam: 1.5, col: '#ff8a1c', vida: 60 }); }
+      if (o.ciego) { if (!Himno.suena()) Musica.toca(Himno.despues && Himno.despues !== 'himno' ? Himno.despues : pick(PELEAS)); rotulo('¡FUERA BANDERA!', o.c.x, o.c.y - ALTO_CUC - 30, { tam: 1.5, col: '#ff8a1c', vida: 60 }); }
     },
     dibuja(o) {
       const v = o.c; if (!vivo(v)) return;
@@ -246,7 +249,7 @@ ROMPIBLES.push('amplificador');
   const grupo = n => GRUPOS.find(gr => gr.nombre === n);
   grupo('MOVERSE').ids.push('portales');
   grupo('LANZAR').ids.push('ultrasonido');
-  grupo('EXPLOSIVOS').ids.push('corda');
+  grupo('SUPERDESTRUCTIVAS').ids.push('corda'); ARMA.corda.super = true;   // la cordà es superdestructiva: sale en las cajas o al final
   grupo('TRAMPAS').ids.push('amplificador');
   Object.assign(DESTRUCCION, { amplificador: 4.5, ultrasonido: 4, portales: 3.5, corda: 6, amunt: 4 });
   const orden = a => { const gi = GRUPOS.findIndex(gr => gr.nombre === grupoDe(a)), ii = GRUPOS[gi].ids.indexOf(a.id); return gi * 1000 + (ii < 0 ? 500 + ARMAS.indexOf(a) : (DESTRUCCION[a.id] ?? 5) * 20 + ii); };

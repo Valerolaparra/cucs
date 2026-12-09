@@ -770,7 +770,7 @@ function recogeCaja(c, o) {
     const basicas = ['traca', 'masclet', 'avioneta', 'mierda', 'carro', 'alcantarilla', 'extintor', 'pale', 'martillo',
       'mascleta', 'castillo', 'crema', 'apisonadora', 'bombona', 'taladro', 'escalera', 'paraguas', 'patinete', 'wallapop', 'ladrillos', 'dron', 'muelle',
       'cuquis', 'ratolines', 'splinter', 'boladrac', 'borracho', 'mosquitos', 'avispero', 'planta', 'trampa', 'kinton', 'perforadora', 'amunt'];
-    const r = Math.random(), id = r < 0.1 ? pick(['caloret', 'dana', 'ximobayo', 'nitdelfoc', 'petardobomba', 'ovni', 'forca', 'dragon']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
+    const r = Math.random(), id = r < 0.1 ? pick(['caloret', 'dana', 'ximobayo', 'nitdelfoc', 'petardobomba', 'ovni', 'forca', 'dragon', 'corda']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
     c.eq.municion[id] = (c.eq.municion[id] || 0) + 1;
     rotulo(ARMA[id].nombre, c.x, c.y - ALTO_CUC - 24, { col: ARMA[id].especial ? '#ffd23f' : '#ffffff', tam: 1.5, vida: 90 });
     aviso(`LOS ${c.eq.nombre} TIENEN ${ARMA[id].nombre}`);

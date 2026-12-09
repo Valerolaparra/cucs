@@ -14,7 +14,7 @@ const FIERAS = [
   { id: 'avispero', nombre: 'AVISPERO', tipo: 'objetivo', municion: 1, desc: 'SE QUEDA DONDE LO PONGAS. SI ALGUIEN SE MUEVE CERCA, SALEN AVISPAS A POR TODOS LOS DE ALREDEDOR. HAY QUE DISPARARLE PARA ROMPERLO.' },
   { id: 'planta', nombre: 'PLANTA CARNÍVORA', tipo: 'objetivo', municion: 1, desc: 'SE PLANTA DONDE QUIERAS Y CRECE CADA TURNO. MUERDE A TODO EL QUE ALCANZA.' },
   { id: 'kinton', nombre: 'NÚVOL KINTON', tipo: 'usa', municion: 1, desc: 'UNA NUBE AMARILLA TE LLEVA A CUALQUIER SITIO. DISPARA PARA QUEDARTE: LA NUBE SE VUELVE SUELO.' },
-  { id: 'perforadora', nombre: 'MÁQUINA PERFORADORA', tipo: 'apunta', municion: 1, desc: 'SALE RECTA HACIA DONDE APUNTAS Y PERFORA TODO HASTA QUE CAE AL AGUA O SE PIERDE.' },
+  { id: 'perforadora', nombre: 'MÁQUINA PERFORADORA', tipo: 'apunta', municion: 1, desc: 'SALE RECTA HACIA DONDE APUNTAS Y PERFORA LA TIERRA HASTA QUE ENCUENTRA AIRE.' },
   { id: 'amunt', nombre: '¡AMUNT!', tipo: 'objetivo', municion: 1, desc: 'EL RATPENAT BAJA DONDE DIGAS Y MANDA A TODOS LOS DE CERCA PARA ARRIBA. ¡AMUNT VALÈNCIA!' },
 ];
 for (const a of FIERAS) { ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG[a.id] = { t: 26 }; }
@@ -485,7 +485,7 @@ Object.assign(OBJETOS, {
       });
     },
   },
-  perforadora: {   // recta para siempre, abriendo túnel, hasta que cae al agua o se sale del mapa
+  perforadora: {   // recta, abriendo túnel, hasta que sale de la tierra al aire, cae al agua o se sale del mapa
     paso(o) {
       o.t++;
       const v = 3; o.x += o.dx * v; o.y += o.dy * v;
@@ -500,6 +500,13 @@ Object.assign(OBJETOS, {
         if (Math.hypot(c.x - o.x, c.y - ALTO_CUC / 2 - o.y) > PERFORA_R + 6) continue;
         o.pillados.add(c); daña(c, 20); empuja(c, o.dx * 3, -4);
         rotulo('¡RRRRRR!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#ffd23f', vida: 50 });
+      }
+      // en cuanto ha entrado en la tierra y por delante solo queda aire, se para (ahí se queda el túnel)
+      const d = PERFORA_R + 12, tierra = [-0.6, 0, 0.6].some(k => Terreno.solido(o.x + o.dx * d - o.dy * k * PERFORA_R, o.y + o.dy * d + o.dx * k * PERFORA_R));
+      if (tierra) { o.dentro = true; o.aire = 0; } else if (o.dentro && ++o.aire > 4) {
+        rotulo('¡CLONC!', o.x, o.y - 30, { tam: 1.5, col: '#ffd23f', vida: 50 }); tono(160, 60, 0.3, 'sawtooth', 0.06);
+        for (let i = 0; i < 14; i++) particula({ tipo: 'humo', x: o.x + rnd(-10, 10), y: o.y + rnd(-8, 8), vx: rnd(-1, 1), vy: rnd(-1.5, -0.3), r: rnd(2, 4), vida: 40, col: 'rgba(200,200,200,.8)' });
+        o.muerto = true; return;
       }
       if (o.y > AGUA_Y) { chapuzon(o.x, 24); rotulo('¡GLUB!', o.x, AGUA_Y - 40, { tam: 1.5, col: '#bfefff', vida: 50 }); o.muerto = true; return; }
       if (o.x < -80 || o.x > MW + 80 || o.y < -300 || o.t > 3000) o.muerto = true;

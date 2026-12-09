@@ -133,6 +133,7 @@ const Musica = {
   actual: null, paso: 0, siguiente: 0, activa: true,
   toca(nombre) {
     if (this.actual === nombre) return;
+    if (nombre !== 'himno' && !String(nombre).startsWith('ximo') && typeof Himno !== 'undefined' && Himno.suena()) { Himno.despues = nombre; return; }   // el himno suena entero; lo demás espera
     if (!String(nombre).startsWith('ximo') && typeof XimoAudio !== 'undefined') XimoAudio.para();   // otra música corta la canción de Ximo
     this.actual = nombre; this.paso = 0;
     if (AC) this.siguiente = AC.currentTime + 0.05;

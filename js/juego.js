@@ -119,6 +119,7 @@ function celda(img, d, pose, dx = -OX, dy = -OY) {
   g.drawImage(img, c * CW, f * CH, CW, CH, dx, dy, CW, CH);
 }
 function manoDe(c) {
+  if (J.gusano) return [c.x + c.dir * GUSANO.mano[0] * S, c.y + GUSANO.mano[1] * S];   // el gusano dispara desde su manita
   const d = SPR.personajes[c.id], h = d.hombro, a = c.angulo * Math.PI / 180;
   const sx = c.x + c.dir * (h[0] - OX) * S, sy = c.y + (h[1] - OY) * S;
   return [sx + c.dir * Math.cos(a) * d.mano * S, sy + Math.sin(a) * d.mano * S];
@@ -199,7 +200,7 @@ function dibujaCuc(c) {
 // Modo gusano: cuerpo de gusano dibujado (en píxeles del sprite, los pies en 0,0, mirando a la derecha) y encima la cabeza de su dibujo
 // El cuerpo es una imagen de klein (img/armas_extra/gusano.png) al mismo tamaño de píxel que los personajes, para que cuadre con la cabeza.
 // Medidas en píxeles del sprite: dónde va la imagen respecto a los pies y dónde queda la barbilla
-const GUSANO = { dx: -58, dy: -118, barbilla: -102 };
+const GUSANO = { dx: -58, dy: -118, barbilla: -102, mano: [40, -62], hombro: [14, -56] };
 // dónde acaba la barbilla (con la barba) de cada uno, en píxeles de su celda quieto0
 // a los que tienen la oreja más baja, lo ancho del recorte les llega más abajo
 const OREJA = { cerdo: 12, concu: 12, edgar: 12, heman: 12, miquel: 20, moya: 20, prosikito: 20, silver: 12, timpi: 28 };
@@ -231,7 +232,18 @@ function dibujaGusano(c, img, d, pose) {
   g.clip(); celda(img, d, pose); g.restore();
   g.save(); pon(); dibujaHeridas(c, d, pose); g.restore();
   // el arma, delante del cuerpo
-  if (pose === 'apunta0') { const [ax, ay] = desp(-70); g.save(); g.translate(26 + ax, ay); g.rotate(c.angulo * Math.PI / 180); g.scale(1 / S, 1 / S); dibujoArma(armaDe(c).id, 0, 'mano'); g.restore(); }
+  if (pose === 'apunta0') {   // un bracito rosa que sale del cuerpo y una mano que coge el arma
+    const [mx, my] = G0.mano, [hx, hy] = G0.hombro, a = c.angulo * Math.PI / 180;
+    g.lineCap = 'round'; g.strokeStyle = '#14101a'; g.lineWidth = 13; g.beginPath(); g.moveTo(hx, hy); g.lineTo(mx, my); g.stroke();
+    g.strokeStyle = '#f364ba'; g.lineWidth = 8; g.stroke();
+    g.save(); g.translate(mx, my); g.rotate(a);
+    g.save(); g.scale(1 / S, 1 / S); dibujoArma(armaDe(c).id, 0, 'mano'); g.restore();
+    g.fillStyle = '#14101a'; g.beginPath(); g.ellipse(0, 0, 13, 11, 0, 0, 7); g.fill();
+    g.fillStyle = '#f364ba'; g.beginPath(); g.ellipse(0, 0, 10.5, 8.5, 0, 0, 7); g.fill();
+    g.fillStyle = '#ff9ad6'; g.beginPath(); g.ellipse(-3, -4, 4, 2.5, 0, 0, 7); g.fill();
+    g.strokeStyle = '#14101a'; g.lineWidth = 1.6; g.beginPath(); for (const k of [-4, 0, 4]) { g.moveTo(k, -8); g.lineTo(k, 2); } g.stroke();
+    g.restore();
+  }
 }
 
 // Signos de desgaste: pintados sobre la ilustración (herramientas/heridas_cucs.py) y pegados
@@ -494,7 +506,8 @@ function ordenDesbloqueo() {
   return [...de('normal'), '*especiales', ...de('fuerte'), ...de('super')];
 }
 // En el modo normal todo eso llega por rondas (una ronda = un turno de cada equipo)
-const ETAPAS_NORMAL = [{ ronda: 1, nivel: 'media' }, { ronda: 2, nivel: 'especial' }, { ronda: 4, nivel: 'fuerte' }, { ronda: 6, nivel: 'super' }];
+// las superdestructivas no llegan por rondas: solo en las cajas, o cuando la partida ya lleva 15 minutos
+const ETAPAS_NORMAL = [{ ronda: 3, nivel: 'media' }, { ronda: 5, nivel: 'especial' }, { ronda: 9, nivel: 'fuerte' }, { minutos: 15, nivel: 'super' }];
 const MEDIA_DESDE = 4;   // en el modo normal, las normales que destrozan esto o más no están al principio del todo
 const esMedia = a => nivelDe(a) === 'normal' && (DESTRUCCION[a.id] ?? 0) >= MEDIA_DESDE;
 // En el modo a tope las superdestructivas salen de una en una, una cada ronda, de menos a más bestia
@@ -511,7 +524,9 @@ function etapasATope() {
 function etapasNormal() {
   if ((J.modoJuego ?? 1) !== 1 || !J.equipos.length) return;
   const ronda = Math.floor(J.turnos / J.equipos.length);
-  while (J.etapa < ETAPAS_NORMAL.length && ronda >= ETAPAS_NORMAL[J.etapa].ronda) {
+  const minutos = (J.t - (J.inicioPartida ?? J.t)) / 3600 * (PARAMS.has('reloj') ? +PARAMS.get('reloj') : 1);
+  const llega = e => e.minutos != null ? minutos >= e.minutos : ronda >= e.ronda;
+  while (J.etapa < ETAPAS_NORMAL.length && llega(ETAPAS_NORMAL[J.etapa])) {
     const n = ETAPAS_NORMAL[J.etapa++].nivel;
     if (n === 'especial') { J.especialesListos = true; aviso('¡YA SE PUEDEN USAR LAS ESPECIALES!'); titulo('¡ESPECIALES!', '#ffd23f', 4, 90); continue; }
     if (n === 'media') { for (const a of ARMAS) if (esMedia(a)) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1); aviso('¡LLEGAN MÁS ARMAS!'); titulo('¡MÁS ARMAS!', '#7ad0ff', 4, 90); continue; }
@@ -536,7 +551,7 @@ function empiezaPartida(equipos) {
   J.fondo = new Image(); J.fondo.src = `fondos/${esc.id}.jpg`;
   J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, cucs: [], sig: 0, arma: 'coet',
     municion: Object.fromEntries(ARMAS.map(a => [a.id, municionInicial(a)])) }));
-  J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.especialesListos = (J.modoJuego ?? 1) >= 2;
+  J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.inicioPartida = J.t; J.especialesListos = (J.modoJuego ?? 1) >= 2;
   J.cucs = [];
   J.equipos.forEach((eq, i) => equipos[i].forEach(p => { const c = nuevoCuc(p, eq); eq.cucs.push(c); J.cucs.push(c); hoja(p.id); }));
   const sitios = sitiosLibres(J.cucs.length);
@@ -549,6 +564,19 @@ function empiezaPartida(equipos) {
   Musica.toca(pick(PELEAS)); J.turnos = 0;
 }
 
+// al cambiar de turno nadie se queda a medias entre dos animaciones: sin acciones, golpes ni saltos pendientes, y
+// el que está quieto en el suelo (aunque el juego lo crea en el aire) se queda de pie
+function reposa(c) {
+  if (c.estado === 'muerto' || c.estado === 'ahogado' || c.congelado || c.enviado || c.atrapado) return;
+  c.andando = false; c.preSalto = null; c.aterriza = 0; c.golpe = null;
+  if (c.accion && c.accion.t < 9000) c.accion = null;
+  if (c.estado === 'cava' || c.estado === 'vuela') c.estado = 'aire';
+  if ((c.estado === 'aire' || c.estado === 'volando') && Math.abs(c.vx) + Math.abs(c.vy) < 0.6) {
+    for (let k = 0; k < 30 && chocaCuerpo(c.x, c.y); k++) c.y--;
+    asienta(c); if (pisa(c.x, c.y)) { c.estado = 'suelo'; c.vx = c.vy = 0; }
+  }
+  if (c.estado === 'suelo') { c.rot = 0; c.voltereta = null; c.cima = undefined; }
+}
 const vivosDe = eq => eq.cucs.filter(c => c.estado !== 'muerto' && c.estado !== 'ahogado' && c.vida > 0);
 function empiezaTurno() {
   // los envíos de Wallapop llegan al empezar el turno siguiente
@@ -558,6 +586,7 @@ function empiezaTurno() {
     rotulo('¡ENTREGADO!', o.x, o.y - ALTO_CUC - 20, { tam: 1.5, col: '#13c1ac', vida: 80 }); tono(800, 1200, 0.15, 'square', 0.06);
   }
   J.cucs.forEach(o => { o.paraguas = false; });
+  J.cucs.forEach(reposa);
   J.diana = null;
   if ((J.modoJuego ?? 1) === 0 && J.turnos > 0) desbloquea();
   etapasNormal(); etapasATope();
