@@ -230,12 +230,27 @@ ROMPIBLES.push('amplificador');
 
 // la pantalla del que lleva la bandera: solo el escudo (juego.js la llama después del marcador)
 {
+  // difuminado barato y que va en todos los navegadores: se encoge la pantalla y se vuelve a estirar suavizando
+  const borrosos = [document.createElement('canvas'), document.createElement('canvas')];
+  const difumina = () => {
+    const cv = g.canvas, W = cv.width, H = cv.height, [a, b] = borrosos;
+    a.width = Math.max(1, Math.round(W / 2.5)); a.height = Math.max(1, Math.round(H / 2.5));
+    b.width = Math.max(1, Math.round(W / 5)); b.height = Math.max(1, Math.round(H / 5));
+    const ga = a.getContext('2d'), gb = b.getContext('2d');
+    ga.imageSmoothingEnabled = gb.imageSmoothingEnabled = true;
+    ga.drawImage(cv, 0, 0, a.width, a.height); gb.drawImage(a, 0, 0, b.width, b.height);
+    ga.clearRect(0, 0, a.width, a.height); ga.drawImage(b, 0, 0, a.width, a.height);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(a, 0, 0, W, H);
+    g.fillStyle = 'rgba(20,16,26,.2)'; g.fillRect(0, 0, W, H); g.restore();
+  };
   pantallaBandera = function () {
     const b = J.obj.find(o => o.tipo === 'bandera' && o.ciego && !o.muerto);
     if (!b) return;
-    g.fillStyle = '#14101a'; g.fillRect(0, 0, PW, PH);
-    const lado = Math.min(PW, PH) * 0.62 * (1 + Math.sin(J.t / 12) * 0.02), im = imagenArma('escudo');
-    g.save(); g.translate(PW / 2, PH / 2 - PH * 0.04);
+    difumina();   // el escenario se ve, pero muy borroso: se puede jugar, aunque cuesta saber dónde está cada uno
+    // el escudo va siempre encima del que lleva la bandera, aunque la cámara mire a otro sitio, y lo tapa entero
+    const v = b.c, [ex, ey] = aPantalla(v.x, v.y - ALTO_CUC / 2);
+    const lado = Math.max(Math.min(PW, PH) * 0.45, ALTO_CUC * Z() * 2.6) * (1 + Math.sin(J.t / 12) * 0.02), im = imagenArma('escudo');
+    g.save(); g.translate(ex, ey);
     if (im) { const s = lado / Math.max(im.naturalWidth, im.naturalHeight); g.imageSmoothingEnabled = true; g.drawImage(im, -im.naturalWidth * s / 2, -im.naturalHeight * s / 2, im.naturalWidth * s, im.naturalHeight * s); }
     else { g.fillStyle = '#ff8a1c'; g.beginPath(); g.arc(0, 0, lado / 2, 0, 7); g.fill(); }
     g.restore();

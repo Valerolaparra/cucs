@@ -423,6 +423,9 @@ function fisicaCuc(c) {
     c.voltereta.giro -= c.dir * v; c.rot = c.voltereta.giro;
     if (v <= 0) { c.voltereta = null; c.rot = 0; }
   }
+  // con el extintor la caída se cuenta desde donde deja de frenar: si baja despacio y aterriza, no duele.
+  // Si se le acaba o lo suelta en lo alto, pasa a 'aire' y la caída desde ahí sí cuenta
+  if (c.estado === 'vuela' && c.vy < 3.5) c.cima = c.y;
   c.cima = Math.min(c.cima ?? c.y, c.y);
   const pasos = Math.max(1, Math.ceil(Math.hypot(c.vx, c.vy)));
   for (let i = 0; i < pasos; i++) {
