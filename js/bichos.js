@@ -510,7 +510,7 @@ const DESTRUCCION = {
   ovni: 7.5, nitdelfoc: 8, petardobomba: 8.5, caloret: 9, ximobayo: 9.5, dana: 10,
 };
 // las más destructivas de cada grupo: no salen al principio
-const FUERTES = new Set(['toxico', 'mascleta', 'crema', 'splinter', 'castillo', 'humareda']);
+const FUERTES = new Set(['toxico', 'mascleta', 'crema', 'splinter', 'castillo', 'humareda', 'hidromiel']);
 const nivelDe = a => a.especial ? 'especial' : a.super ? 'super' : FUERTES.has(a.id) ? 'fuerte' : 'normal';
 {
   // por grupos y, dentro de cada grupo, de menos a más destructiva
