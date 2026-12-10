@@ -48,7 +48,7 @@ Himno.acaba = function () { const d = this.despues; this.despues = null; Musica.
 // Con un altavoz puesto suena Extremoduro: el reproductor oficial de YouTube, a la vista (200x200, arriba a la derecha,
 // como piden sus normas), con canciones al azar de esta lista (un Mix de YouTube). Al quitarse el altavoz vuelve la música
 // del juego. Sin internet no sale nada y el juego sigue igual. En las pruebas automáticas no se carga.
-const ALTAVOZ_LISTA = 'RDiqt-nuwTTkE', ALTAVOZ_LADO = 200;
+const ALTAVOZ_LISTA = 'RDiqt-nuwTTkE', ALTAVOZ_PRIMERA = 'iqt-nuwTTkE', ALTAVOZ_LADO = 200;
 const Altavoz = { activo: false, despues: null, player: null, listo: false, cargando: false, caja: null };
 {
   const A = Altavoz;
@@ -59,11 +59,14 @@ const Altavoz = { activo: false, despues: null, player: null, listo: false, carg
     const p = document.createElement('div'); p.id = 'altavoz-yt'; d.appendChild(p); document.body.appendChild(d);
     return A.caja = d;
   };
-  const otra = () => { try { A.player.loadPlaylist({ list: ALTAVOZ_LISTA, listType: 'playlist', index: Math.floor(Math.random() * 20) }); A.player.setShuffle(true); } catch (e) {} };
+  const otra = () => { A.fallos = 0; try { A.player.loadPlaylist({ list: ALTAVOZ_LISTA, listType: 'playlist', index: Math.floor(Math.random() * 20) }); A.player.setShuffle(true); } catch (e) {} };
   const crea = () => {
     if (A.player || !window.YT || !YT.Player) return;
-    A.player = new YT.Player('altavoz-yt', { width: ALTAVOZ_LADO, height: ALTAVOZ_LADO, playerVars: { playsinline: 1, rel: 0, autoplay: 1 },
-      events: { onReady: () => { A.listo = true; if (A.activo) otra(); }, onError: () => { try { A.player.nextVideo(); } catch (e) {} } } });
+    A.player = new YT.Player('altavoz-yt', { width: ALTAVOZ_LADO, height: ALTAVOZ_LADO, playerVars: { playsinline: 1, rel: 0, autoplay: 1, origin: location.origin, widget_referrer: location.href }, host: 'https://www.youtube-nocookie.com',   // Safari, con su protección contra rastreo, se lleva mejor con este
+      events: { onReady: () => { A.listo = true; if (A.activo) otra(); }, onError: e => {   // si la lista falla, prueba con la canción de la que sale el Mix; si también falla, a la siguiente
+        A.fallos = (A.fallos || 0) + 1;
+        try { if (A.fallos === 1) A.player.loadVideoById(ALTAVOZ_PRIMERA); else if (A.fallos < 6) A.player.nextVideo(); } catch (er) {}
+        console.warn('YouTube', e && e.data); } } });
   };
   const carga = () => {
     if (A.cargando) return; A.cargando = true;
@@ -79,7 +82,8 @@ const Altavoz = { activo: false, despues: null, player: null, listo: false, carg
     try { if (this.player && this.listo) this.player.stopVideo(); } catch (e) {}
     const d = this.despues; this.despues = null; Musica.toca(d || pick(PELEAS));
   };
-  if ((!PARAMS.has('prueba') && !PARAMS.has('demo')) || PARAMS.has('altavoz')) setInterval(() => {
+  // abierto como archivo (file://) YouTube no deja reproducir (error 153): ahí el altavoz no pone nada
+  if (location.protocol !== 'file:' && ((!PARAMS.has('prueba') && !PARAMS.has('demo')) || PARAMS.has('altavoz'))) setInterval(() => {
     const hay = J.pantalla === 'partida' && Array.isArray(J.obj) && J.obj.some(o => o.tipo === 'amplificador' && !o.muerto);
     if (hay && !A.activo) A.empieza(); else if (!hay && A.activo) A.acaba();
     if (A.activo && A.listo) try { const st = A.player.getPlayerState(); if (!Musica.activa && st === 1) A.player.pauseVideo(); else if (Musica.activa && st === 2) A.player.playVideo(); } catch (e) {}   // la tecla M también lo calla

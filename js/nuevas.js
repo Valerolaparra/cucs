@@ -442,6 +442,7 @@ Object.assign(OBJETOS, {
       for (let i = 0; i < 16; i++) particula({ tipo: 'tierra', x: o.x + rnd(-14, 14), y: o.y - rnd(4, 40), vx: rnd(-3, 3), vy: rnd(-4, -1), g: G, r: rnd(1.5, 3), vida: 50, col: pick(['#c8955a', '#a8743a', '#13c1ac']) });
     },
     dibuja(o) {
+      if (!o.cuc.enviado) return;   // ya entregado (la caja se quita en su siguiente paso)
       const c = o.cuc, quedan = Math.max(1, c.enviado.llega - (J.turnos || 0)), bote = o.t % 140 < 12 ? Math.sin(o.t % 140 / 12 * Math.PI) * 3 : 0;
       if (!enMundoImg('wallapop', o.x, o.y - 24 - bote, 54, o.t % 140 < 12 ? Math.sin(o.t / 2) * 0.08 : 0)) enMundo(o.x, o.y - bote, () => { RR(-18, -36, 36, 36, '#1a0f1f'); RR(-17, -35, 34, 34, '#13c1ac'); });
       const [x, y] = aPantalla(o.x, o.y - 62), z = Z();

@@ -585,6 +585,7 @@ const jugables = eq => vivosDe(eq).filter(c => !c.enviado);
 function empiezaTurno() {
   // los envíos de Wallapop llegan 3 turnos después (mientras, el que se ha enviado espera metido en la caja)
   const entrega = o => {
+    for (const q of J.obj) if ((q.tipo === 'paquete' || q.tipo === 'envio') && q.cuc === o) q.muerto = true;
     o.x = o.enviado.x; o.y = o.enviado.y; o.enviado = null; o.congelado = false; o.invisible = false; o.estado = 'aire'; o.vx = o.vy = 0; o.cima = o.y;
     J.obj.push({ tipo: 'resto', img: 'wallapop', x: o.x + 18, y: o.y - 12, t: 0, vida: 120, tam: 26 });
     rotulo('¡ENTREGADO!', o.x, o.y - ALTO_CUC - 20, { tam: 1.5, col: '#13c1ac', vida: 80 }); tono(800, 1200, 0.15, 'square', 0.06);
