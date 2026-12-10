@@ -20,7 +20,7 @@ const ESPECIALES = [
   { id: 'alarma', de: 'heman', nombre: 'ALARMA DE INCENDIO', tipo: 'accion', desc: 'TODOS LOS RIVALES SALTAN DEL SUSTO.' },
   { id: 'pantallazo', de: 'jaume', nombre: 'PANTALLAZO AZUL', tipo: 'accion', desc: 'EL SIGUIENTE EQUIPO PIERDE EL TURNO.' },
   { id: 'cerveza', de: 'pirul', nombre: 'SELECCIÓN DE BIRRAS', tipo: 'carga', desc: 'LATA, BOTELLÍN Y TERCIO, BIEN AGITADOS. REVIENTAN UNO TRAS OTRO CUANDO TÚ DIGAS.' },
-  { id: 'cubitos', de: 'prosikito', nombre: 'CUBITOS DE HIELO', tipo: 'apunta', desc: 'DIEZ CUBITOS SEGUIDOS. CADA UNO QUITA 7.' },
+  { id: 'cubitos', de: 'prosikito', nombre: 'CUBITOS DE HIELO', tipo: 'apunta', desc: 'DIEZ CUBITOS SEGUIDOS. CADA UNO QUITA 7 Y EL QUE RECIBE UNO SE QUEDA CONGELADO SU SIGUIENTE TURNO.' },
   { id: 'desaparece', de: 'salva', nombre: 'DESAPARECE', tipo: 'usa', desc: 'INVISIBLE E INTOCABLE HASTA SU TURNO.' },
   { id: 'perreo', de: 'concu', nombre: 'PERREO', tipo: 'accion', desc: 'LOS DE CERCA BAILAN Y PIERDEN EL TURNO.' },
   { id: 'patrulla', de: 'manza', nombre: 'COCHE PATRULLA', tipo: 'deja', desc: 'CRUZA ATROPELLANDO AL QUE PILLA.' },
@@ -551,7 +551,7 @@ Object.assign(OBJETOS, {
       // se puede seguir apuntando mientras dispara
       if (Entrada.tiene('arr')) c.angulo = Math.max(-88, c.angulo - 1.2);
       if (Entrada.tiene('aba')) c.angulo = Math.min(88, c.angulo + 1.2);
-      if (o.t % 10 === 1 && o.n > 0 && vivo(c)) {
+      if (o.t % 20 === 1 && o.n > 0 && vivo(c)) {   // uno cada 20 fotogramas
         o.n--;
         const [hx, hy] = manoDe(c), a = c.angulo * Math.PI / 180, dx = c.dir * Math.cos(a), dy = Math.sin(a);
         J.obj.push({ tipo: 'cubito', x: hx, y: hy, vx: dx * 7 + rnd(-0.3, 0.3), vy: dy * 7 + rnd(-0.3, 0.3), t: 0, rot: rnd(0, 6), activo: true, dueño: c });
@@ -561,6 +561,18 @@ Object.assign(OBJETOS, {
     },
     dibuja() {},
   },
+  bloquehielo: {   // el congelado por un cubito: metido en hielo hasta que pasa su turno perdido
+    paso(o) { o.t++; if (!o.cuc.helado || !vivo(o.cuc)) o.muerto = true; },
+    dibuja(o) {
+      const c = o.cuc, h = ALTO_CUC + 8, w = 34;
+      enMundo(c.x, c.y + 2, () => {
+        g.globalAlpha = 0.45; RR(-w / 2, -h, w, h, '#a8e6ff'); g.globalAlpha = 0.8;
+        g.strokeStyle = '#e8fbff'; g.lineWidth = 1.5; g.strokeRect(-w / 2, -h, w, h);
+        g.beginPath(); g.moveTo(-w / 2 + 4, -h + 6); g.lineTo(-w / 2 + 10, -h + 20); g.moveTo(w / 2 - 6, -h + 14); g.lineTo(w / 2 - 10, -h + 30); g.stroke();
+        g.globalAlpha = 1;
+      });
+    },
+  },
   cubito: {
     paso(o) {
       o.t++; o.vy += G * 0.5; o.rot += 0.25;
@@ -569,7 +581,7 @@ Object.assign(OBJETOS, {
         o.x += o.vx / pasos; o.y += o.vy / pasos;
         if (o.y > AGUA_Y) { chapuzon(o.x, 4); o.muerto = true; return; }
         const c = cucEn(o.x, o.y, 2, o.dueño);
-        if (c) { daña(c, 7); c.vx += o.vx * 0.12; c.vy -= 0.8; if (c.estado === 'suelo') { c.estado = 'aire'; c.y -= 1; } hielo(o.x, o.y); chasquido(0.06, 0.2, 5000, null, null, 'highpass'); o.muerto = true; return; }
+        if (c) { daña(c, 7); if (vivo(c) && !c.helado) { c.helado = 1; J.obj.push({ tipo: 'bloquehielo', cuc: c, t: 0 }); rotulo('¡CONGELADO!', c.x, c.y - ALTO_CUC - 30, { tam: 1.5, col: '#a8e6ff', vida: 60 }); } c.vx += o.vx * 0.12; c.vy -= 0.8; if (c.estado === 'suelo') { c.estado = 'aire'; c.y -= 1; } hielo(o.x, o.y); chasquido(0.06, 0.2, 5000, null, null, 'highpass'); o.muerto = true; return; }
         if (Terreno.solido(o.x, o.y)) { Terreno.agujero(o.x, o.y, 5, false); hielo(o.x, o.y, 5); tono(2000, 1500, 0.04, 'square', 0.03); o.muerto = true; return; }
       }
       if (o.x < -300 || o.x > MW + 300) o.muerto = true;

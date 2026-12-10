@@ -581,13 +581,17 @@ function reposa(c) {
   if (c.estado === 'suelo') { c.rot = 0; c.voltereta = null; c.cima = undefined; }
 }
 const vivosDe = eq => eq.cucs.filter(c => c.estado !== 'muerto' && c.estado !== 'ahogado' && c.vida > 0);
+const jugables = eq => vivosDe(eq).filter(c => !c.enviado);
 function empiezaTurno() {
-  // los envíos de Wallapop llegan al empezar el turno siguiente
-  for (const o of J.cucs) if (o.enviado) {
+  // los envíos de Wallapop llegan 3 turnos después (mientras, el que se ha enviado espera metido en la caja)
+  const entrega = o => {
     o.x = o.enviado.x; o.y = o.enviado.y; o.enviado = null; o.congelado = false; o.invisible = false; o.estado = 'aire'; o.vx = o.vy = 0; o.cima = o.y;
     J.obj.push({ tipo: 'resto', img: 'wallapop', x: o.x + 18, y: o.y - 12, t: 0, vida: 120, tam: 26 });
     rotulo('¡ENTREGADO!', o.x, o.y - ALTO_CUC - 20, { tam: 1.5, col: '#13c1ac', vida: 80 }); tono(800, 1200, 0.15, 'square', 0.06);
-  }
+  };
+  for (const o of J.cucs) if (o.enviado && (J.turnos || 0) >= (o.enviado.llega ?? 0)) entrega(o);
+  // si ya no queda nadie fuera de una caja en ningún equipo, los paquetes llegan ya (si no, nadie podría jugar)
+  if (!J.equipos.some(e => jugables(e).length)) for (const o of J.cucs) if (o.enviado) entrega(o);
   J.cucs.forEach(o => { o.paraguas = false; });
   J.cucs.forEach(reposa);
   J.diana = null;
@@ -595,11 +599,11 @@ function empiezaTurno() {
   etapasNormal(); etapasATope();
   const vivos = J.equipos.filter(e => vivosDe(e).length);
   if (vivos.length <= 1) { acaba(vivos[0]); return; }
-  do { J.turnoEq = (J.turnoEq + 1) % J.equipos.length; } while (!vivosDe(J.equipos[J.turnoEq]).length);
+  do { J.turnoEq = (J.turnoEq + 1) % J.equipos.length; } while (!jugables(J.equipos[J.turnoEq]).length);   // un equipo con todos en cajas de Wallapop se salta el turno
   // pantallazo azul: este equipo se lo salta
   if (J.equipos[J.turnoEq].pantallazo) {
     J.equipos[J.turnoEq].pantallazo = false; aviso(`LOS ${J.equipos[J.turnoEq].nombre} PIERDEN EL TURNO`);
-    do { J.turnoEq = (J.turnoEq + 1) % J.equipos.length; } while (!vivosDe(J.equipos[J.turnoEq]).length);
+    do { J.turnoEq = (J.turnoEq + 1) % J.equipos.length; } while (!jugables(J.equipos[J.turnoEq]).length);
   }
   const eq = J.equipos[J.turnoEq];
   // el veneno quita 5 en cada turno (pero no mata)
@@ -609,12 +613,13 @@ function empiezaTurno() {
   }
   J.turnos = (J.turnos || 0) + 1; J.cajaTurno = false;
   if (J.turnos % 8 === 0 && !J.obj.some(o => o.tipo === 'ximo' && !o.muerto)) Musica.toca(pick(PELEAS.filter(t => t !== Musica.actual)));
-  let c; do { c = eq.cucs[eq.sig % eq.cucs.length]; eq.sig++; } while (!(c.vida > 0 && c.estado !== 'muerto' && c.estado !== 'ahogado'));
+  let c; do { c = eq.cucs[eq.sig % eq.cucs.length]; eq.sig++; } while (!(c.vida > 0 && c.estado !== 'muerto' && c.estado !== 'ahogado' && !c.enviado));
   J.actual = c; J.foco = null; J.focoSuelta = false;
   if (c.invisible) { c.invisible = false; rotulo('¡AQUÍ ESTOY!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#ffffff', vida: 60 }); }
   // estados que trae de turnos anteriores
   J.pierde = null; J.borrachera = null; J.lio = false; J.tambaleo = 0; J.manchas = null;
-  if (c.dormido > 0) { c.dormido--; J.pierde = { c, texto: `${c.p.nombre} SE HA QUEDADO DORMIDO`, fin() { c.durmiendo = false; } }; }
+  if (c.helado > 0) { J.pierde = { c, texto: `${c.p.nombre} ESTÁ CONGELADO`, fin() { c.helado = 0; } }; }
+  else if (c.dormido > 0) { c.dormido--; J.pierde = { c, texto: `${c.p.nombre} SE HA QUEDADO DORMIDO`, fin() { c.durmiendo = false; } }; }
   else if (c.baila) J.pierde = { c, texto: `${c.p.nombre} NO PUEDE PARAR DE BAILAR`, fin() { c.baila = false; } };
   if (c.borracho > 0) { c.borracho--; J.borrachera = c; }
   J.cucs.forEach(o => { o.mocoCara = o.moco > 0; });

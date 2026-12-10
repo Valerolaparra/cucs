@@ -64,6 +64,7 @@ function rotulo(texto, x, y, op = {}) { J.rotulos.push({ texto, x, y, t: 0, vida
 //  Explosiones
 // ---------------------------------------------------------------------
 function explota(x, y, r, dano, op = {}) {
+  J.explosion = { x, y, r, dano, empuje: op.empuje ?? 1 };   // para los objetos que reparten el daño por su cuenta (la caja de Wallapop)
   if (y > AGUA_Y + 6) { chapuzon(x, r); return; }
   Terreno.agujero(x, y, r * (op.agujero ?? 1));
   J.temblor = Math.max(J.temblor, r / 5);

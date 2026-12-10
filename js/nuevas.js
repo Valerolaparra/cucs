@@ -1,4 +1,5 @@
 'use strict';
+const WALLAPOP_TURNOS = 2;   // turnos (de cualquier equipo) que tarda en llegar el envío de Wallapop
 // =====================================================================
 //  ARMAS Y HERRAMIENTAS NUEVAS (ronda de diciembre)
 //  Destructivas: mascletà, nit del foc, castillo de fuegos, cremà, apisonadora,
@@ -19,7 +20,7 @@ const NUEVAS = [
   { id: 'escalera', nombre: 'ESCALERA', tipo: 'usa', municion: 2, desc: 'PONE UNOS ESCALONES DELANTE. NO GASTA EL TURNO.' },
   { id: 'paraguas', nombre: 'PARAGUAS', tipo: 'usa', municion: 2, desc: 'CAES FLOTANDO Y NO TE HACES DAÑO. TAMBIÉN EN EL AIRE.' },
   { id: 'patinete', nombre: 'PATINETE', tipo: 'usa', municion: 1, desc: '5 SEGUNDOS CORRIENDO MUY RÁPIDO Y ATROPELLANDO. LUEGO SE ACABA EL TURNO.' },
-  { id: 'wallapop', nombre: 'ENVÍO WALLAPOP', tipo: 'objetivo', municion: 1, desc: 'TE ENVÍAS DONDE QUIERAS. LLEGAS EN EL TURNO SIGUIENTE.' },
+  { id: 'wallapop', nombre: 'ENVÍO WALLAPOP', tipo: 'objetivo', municion: 1, desc: 'TE ENVÍAS DONDE QUIERAS. LLEGAS 2 TURNOS DESPUÉS Y MIENTRAS TE QUEDAS EN LA CAJA (SI LA REVIENTAN, SALES).' },
   { id: 'ladrillos', nombre: 'LADRILLOS', tipo: 'objetivo', municion: 3, desc: 'LEVANTA UNA PARED DE LADRILLO. NO GASTA EL TURNO.' },
   { id: 'dron', nombre: 'DRON', tipo: 'usa', municion: 1, desc: 'LO LLEVAS CON LAS FLECHAS. DISPARA PARA SOLTAR LA BOMBA.' },
   { id: 'muelle', nombre: 'MUELLE', tipo: 'usa', municion: 2, desc: 'TE LANZA MUY ALTO. CAES SIN HACERTE DAÑO.' },
@@ -146,10 +147,10 @@ Object.assign(ESP, {
     rotulo('¡NYEEEE!', c.x, c.y - ALTO_CUC - 24, { tam: 1.5, col: '#4cc9f0', vida: 50 });
     return 'sigue';
   },
-  wallapop(c, k) {
+  wallapop(c, k) {   // ver WALLAPOP_TURNOS
     if (chocaCuerpo(k.x, k.y) || Terreno.solido(k.x, k.y - 4)) { aviso('AHÍ NO CABE'); return null; }
-    c.enviado = { x: k.x, y: k.y }; c.congelado = true; c.invisible = true; c.estado = 'suelo'; c.vx = c.vy = 0;
-    J.obj.push({ tipo: 'resto', img: 'wallapop', x: c.x, y: c.y - 14, t: 0, vida: 70, tam: 30 });
+    c.enviado = { x: k.x, y: k.y, llega: (J.turnos || 0) + WALLAPOP_TURNOS }; c.congelado = true; c.invisible = true; c.estado = 'suelo'; c.vx = c.vy = 0;
+    J.obj.push({ tipo: 'paquete', cuc: c, x: c.x, y: c.y, t: 0 });   // se queda metido en la caja hasta que llegue
     J.obj.push({ tipo: 'envio', cuc: c, x: k.x, y: k.y, t: 0 });
     rotulo('¡ENVIADO!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#13c1ac', vida: 70 });
     tono(500, 800, 0.12, 'square', 0.06);
@@ -424,6 +425,29 @@ Object.assign(OBJETOS, {
       }
     },
     dibuja(o) { const c = o.cuc; if (c.patinete) enMundo(c.x, c.y + 2, () => { if (!pintaImg('patinete', 34, true)) { RR(-14, -3, 28, 3, '#333'); } }, 0, c.dir); },
+  },
+  paquete: {   // la caja con el que se ha enviado dentro, en el sitio de donde sale, hasta que lo entregan
+    paso(o) { o.t++; if (!o.cuc.enviado) o.muerto = true; },
+    // una explosión cerca revienta la caja: el de dentro (que ya se ha llevado el daño) sale volando y el envío se pierde
+    explosion(o) {
+      const c = o.cuc; if (!c.enviado) return;
+      o.muerto = true; c.enviado = null; c.congelado = false; c.invisible = false; c.estado = 'aire'; c.vx = rnd(-1.5, 1.5); c.vy = -4; c.cima = c.y;
+      rotulo('¡CAJA ROTA!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#13c1ac', vida: 70 });
+      const e = J.explosion; if (e) {   // el daño que le habría hecho estando fuera, y un empujón
+        const cx = c.x, cy = c.y - ALTO_CUC / 2, d = Math.hypot(cx - e.x, cy - e.y), alc = e.r + ALTO_CUC * 0.5, f = Math.max(0, 1 - d / alc);
+        daña(c, Math.max(8, Math.round(e.dano * (0.35 + 0.65 * f))));
+        const nx = (cx - e.x) / (d || 1), ny = (cy - e.y) / (d || 1), fz = e.empuje * (2 + f * e.r / 7);
+        empuja(c, nx * fz, ny * fz - 2.2 * f - 1);
+      }
+      for (let i = 0; i < 16; i++) particula({ tipo: 'tierra', x: o.x + rnd(-14, 14), y: o.y - rnd(4, 40), vx: rnd(-3, 3), vy: rnd(-4, -1), g: G, r: rnd(1.5, 3), vida: 50, col: pick(['#c8955a', '#a8743a', '#13c1ac']) });
+    },
+    dibuja(o) {
+      const c = o.cuc, quedan = Math.max(1, c.enviado.llega - (J.turnos || 0)), bote = o.t % 140 < 12 ? Math.sin(o.t % 140 / 12 * Math.PI) * 3 : 0;
+      if (!enMundoImg('wallapop', o.x, o.y - 24 - bote, 54, o.t % 140 < 12 ? Math.sin(o.t / 2) * 0.08 : 0)) enMundo(o.x, o.y - bote, () => { RR(-18, -36, 36, 36, '#1a0f1f'); RR(-17, -35, 34, 34, '#13c1ac'); });
+      const [x, y] = aPantalla(o.x, o.y - 62), z = Z();
+      txt(c.p.nombre, x, y - 10 * z, { col: c.eq.col, alinea: 'centro' });
+      txt(quedan === 1 ? 'SALE EN 1 TURNO' : `SALE EN ${quedan} TURNOS`, x, y, { col: '#13c1ac', alinea: 'centro' });
+    },
   },
   envio: {   // el sitio donde llegará el paquete
     paso(o) { o.t++; if (!o.cuc.enviado) o.muerto = true; },

@@ -166,3 +166,5 @@ if (PARAMS.get('prueba') === 'galeria') Prueba.paso = function () {
   J.cucs.forEach((c, i) => { if (des >= 0 && ids[des + i]) c.id = ids[des + i]; c.x = x0 + (i - J.cucs.length / 2) * 60; c.y = y0; c.estado = 'suelo'; c.vx = c.vy = 0; c.congelado = true; });
   J.cam.x = x0; J.cam.y = y0 - 40; J.cam.z = 2.4; J.manual = 1e9;
 };
+// ?prueba=wallapop&rompecaja=1: cuando hay una caja de Wallapop, le explota algo al lado y se apunta qué le pasa al de dentro
+if (PARAMS.has('rompecaja')) { const antes = Prueba.paso; Prueba.paso = function (i) { antes.call(this, i); const o = J.obj.find(o => o.tipo === 'paquete' && !o.muerto); if (o && !this.roto && o.t === 40) { this.roto = o.cuc; this.vidaAntes = o.cuc.vida; explota(o.x + 10, o.y - 10, 30, 30); } if (this.roto) J.registro = { id: this.roto.id, enviado: !!this.roto.enviado, invisible: !!this.roto.invisible, vida: [this.vidaAntes, this.roto.vida], estado: this.roto.estado }; }; }

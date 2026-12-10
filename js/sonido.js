@@ -134,6 +134,7 @@ const Musica = {
   toca(nombre) {
     if (this.actual === nombre) return;
     if (nombre !== 'himno' && !String(nombre).startsWith('ximo') && typeof Himno !== 'undefined' && Himno.suena()) { Himno.despues = nombre; return; }   // el himno suena entero; lo demás espera
+    if (typeof Altavoz !== 'undefined' && Altavoz.activo) { Altavoz.despues = nombre; return; }   // mientras el altavoz pone Extremoduro, la música del juego espera
     if (!String(nombre).startsWith('ximo') && typeof XimoAudio !== 'undefined') XimoAudio.para();   // otra música corta la canción de Ximo
     this.actual = nombre; this.paso = 0;
     if (AC) this.siguiente = AC.currentTime + 0.05;

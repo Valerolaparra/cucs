@@ -45,6 +45,47 @@ Himno.para = function () { if (this.audio) this.audio.pause(); };
 setInterval(() => { if (!Musica.activa && Himno.suena()) Himno.para(); }, 250);   // la tecla M también lo calla
 Himno.acaba = function () { const d = this.despues; this.despues = null; Musica.actual = null; Musica.toca(d && d !== 'himno' ? d : pick(PELEAS)); };
 
+// Con un altavoz puesto suena Extremoduro: el reproductor oficial de YouTube, a la vista (200x200, arriba a la derecha,
+// como piden sus normas), con canciones al azar de esta lista (un Mix de YouTube). Al quitarse el altavoz vuelve la música
+// del juego. Sin internet no sale nada y el juego sigue igual. En las pruebas automáticas no se carga.
+const ALTAVOZ_LISTA = 'RDiqt-nuwTTkE', ALTAVOZ_LADO = 200;
+const Altavoz = { activo: false, despues: null, player: null, listo: false, cargando: false, caja: null };
+{
+  const A = Altavoz;
+  const caja = () => {
+    if (A.caja) return A.caja;
+    const d = document.createElement('div');
+    d.style.cssText = `position:fixed;right:10px;top:10px;width:${ALTAVOZ_LADO}px;height:${ALTAVOZ_LADO}px;z-index:50;display:none;border:3px solid #14101a;border-radius:6px;overflow:hidden;background:#000;box-shadow:0 2px 10px rgba(0,0,0,.6)`;
+    const p = document.createElement('div'); p.id = 'altavoz-yt'; d.appendChild(p); document.body.appendChild(d);
+    return A.caja = d;
+  };
+  const otra = () => { try { A.player.loadPlaylist({ list: ALTAVOZ_LISTA, listType: 'playlist', index: Math.floor(Math.random() * 20) }); A.player.setShuffle(true); } catch (e) {} };
+  const crea = () => {
+    if (A.player || !window.YT || !YT.Player) return;
+    A.player = new YT.Player('altavoz-yt', { width: ALTAVOZ_LADO, height: ALTAVOZ_LADO, playerVars: { playsinline: 1, rel: 0, autoplay: 1 },
+      events: { onReady: () => { A.listo = true; if (A.activo) otra(); }, onError: () => { try { A.player.nextVideo(); } catch (e) {} } } });
+  };
+  const carga = () => {
+    if (A.cargando) return; A.cargando = true;
+    const prev = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { if (prev) prev(); crea(); };
+    const sc = document.createElement('script'); sc.src = 'https://www.youtube.com/iframe_api'; sc.async = true; document.head.appendChild(sc);
+  };
+  A.empieza = function () {
+    this.activo = true; this.despues = Musica.actual; Musica.para(); caja().style.display = 'block';
+    if (this.listo) otra(); else if (window.YT && YT.Player) crea(); else carga();
+  };
+  A.acaba = function () {
+    this.activo = false; if (this.caja) this.caja.style.display = 'none';
+    try { if (this.player && this.listo) this.player.stopVideo(); } catch (e) {}
+    const d = this.despues; this.despues = null; Musica.toca(d || pick(PELEAS));
+  };
+  if ((!PARAMS.has('prueba') && !PARAMS.has('demo')) || PARAMS.has('altavoz')) setInterval(() => {
+    const hay = J.pantalla === 'partida' && Array.isArray(J.obj) && J.obj.some(o => o.tipo === 'amplificador' && !o.muerto);
+    if (hay && !A.activo) A.empieza(); else if (!hay && A.activo) A.acaba();
+    if (A.activo && A.listo) try { const st = A.player.getPlayerState(); if (!Musica.activa && st === 1) A.player.pauseVideo(); else if (Musica.activa && st === 2) A.player.playVideo(); } catch (e) {}   // la tecla M también lo calla
+  }, 400);
+}
+
 // una onda: arco (o círculo entero si abre es null) que se agranda y empuja una vez a cada uno que pilla
 function lanzaOnda(x, y, { ang = 0, abre = null, rmax, fuerza, salvo = null, col = '#9ad8ff', pillados = new Set() }) {   // pillados compartido: varias ondas seguidas empujan una sola vez
   J.obj.push({ tipo: 'onda', x, y, r: 6, rmax, ang, abre, fuerza, salvo, col, pillados, activo: true });
