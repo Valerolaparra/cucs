@@ -11,7 +11,7 @@ const BICHOS = [
   { id: 'boladrac', nombre: 'BOLA DE DRAGÓN', tipo: 'carga', municion: 2, desc: 'BOLA BRILLANTE CON MECHA: SE LANZA, BOTA, RUEDA Y REVIENTA CUANDO SE ACABA LA MECHA.' },
   { id: 'borracho', nombre: 'BORRACHO', tipo: 'carga', municion: 2, desc: 'PETARDO CON MECHA. AL ENCENDERSE DA 4 ARRANCADAS A UN LADO U OTRO ECHANDO FUEGO, QUEMA A TODO EL QUE PILLA Y AL FINAL EXPLOTA.' },
   { id: 'ovni', nombre: 'OVNI', tipo: 'usa', municion: 0, super: true, desc: 'LO PILOTAS CON LAS FLECHAS. DISPARA: SU LUZ ABDUCE A TODOS LOS QUE PILLA. VUELVE A DISPARAR PARA SOLTARLOS, TAMBIÉN EN EL AGUA.' },
-  { id: 'ximobayo', nombre: 'XIMO BAYO', tipo: 'accion', municion: 0, super: true, desc: 'LUCES, MÚSICA Y PASTILLAS DE COLORES QUE CAEN DEL CIELO. Y EXPLOTAN.' },
+  { id: 'ximobayo', nombre: 'BOMBAS, BOMBAS', tipo: 'accion', municion: 0, super: true, desc: 'LUCES, MÚSICA Y PASTILLAS DE COLORES QUE CAEN DEL CIELO. Y EXPLOTAN.' },
 ];
 for (const a of BICHOS) { ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG[a.id] = { t: 26 }; }
 SPEC_IMG.boladrac = { t: 18 };

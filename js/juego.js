@@ -574,11 +574,17 @@ function reposa(c) {
   c.andando = false; c.preSalto = null; c.aterriza = 0; c.golpe = null;
   if (c.accion && c.accion.t < 9000) c.accion = null;
   if (c.estado === 'cava' || c.estado === 'vuela') c.estado = 'aire';
-  if ((c.estado === 'aire' || c.estado === 'volando') && Math.abs(c.vx) + Math.abs(c.vy) < 0.6) {
+  // al cambiar de turno nadie se queda a medias: si está casi parado se le busca el suelo de debajo y se queda de pie;
+  // si de verdad está en el aire, cae con la postura normal de caer (sin girar ni la de golpe)
+  if ((c.estado === 'aire' || c.estado === 'volando') && Math.abs(c.vx) + Math.abs(c.vy) < 2) {
     for (let k = 0; k < 30 && chocaCuerpo(c.x, c.y); k++) c.y--;
-    asienta(c); if (pisa(c.x, c.y)) { c.estado = 'suelo'; c.vx = c.vy = 0; }
+    asienta(c);
+    for (let k = 0; k < 60 && !pisa(c.x, c.y) && !chocaCuerpo(c.x, c.y + 1); k++) c.y++;
+    if (pisa(c.x, c.y)) { c.estado = 'suelo'; c.vx = c.vy = 0; }
+    else { c.estado = 'aire'; c.vx = 0; c.vy = Math.max(0, c.vy); }
   }
-  if (c.estado === 'suelo') { c.rot = 0; c.voltereta = null; c.cima = undefined; }
+  if (c.estado !== 'volando') { c.rot = 0; c.voltereta = null; }
+  if (c.estado === 'suelo') c.cima = undefined;
 }
 const vivosDe = eq => eq.cucs.filter(c => c.estado !== 'muerto' && c.estado !== 'ahogado' && c.vida > 0);
 const jugables = eq => vivosDe(eq).filter(c => !c.enviado);
