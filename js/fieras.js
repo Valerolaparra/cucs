@@ -24,7 +24,20 @@ ICONO_DE.dragon = 'nessy'; SPEC_IMG.nessy = { t: 30 };   // el dragón marino ah
 const RONDA_LICORES = ['jagger', 'cazalla', 'toxico', 'nada'];
 const RONDA_DURA = 300;      // 5 segundos cambiando
 const DRAGON_R = 300;        // el masclet de 20 pavos hace un agujero de 210: el bocado se lleva el doble de tierra
-const NESSY_ALTO = 400, NESSY_CABEZA = 210, NESSY_CUELLO = [48, 30];   // alto al que saca la cabeza, ancho de la cabeza, grueso del cuello abajo y arriba
+const NESSY_ALTO = 400, NESSY_CABEZA = 210, NESSY_CUELLO = [48, 30];
+// la cabeza se corta recta por abajo (el dibujo acaba en diagonal) y de esa parte se saca el trocito que se repite para hacer el cuello
+const NESSY_CORTE = 330 / 360;
+function trozoCuello(im) {
+  if (im._trozo !== undefined) return im._trozo;
+  im._trozo = null;
+  try {
+    const fx = im.naturalWidth / 348, fy = im.naturalHeight / 360, w = Math.round(192 * fx), h = Math.round(34 * fy);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(im, 0, Math.round(249 * fy), w, h, 0, 0, w, h);
+    c.anchoCuello = 170 * fx; c.centro = 90 * fx; im._trozo = c;
+  } catch (e) {}
+  return im._trozo;
+}   // alto al que saca la cabeza, ancho de la cabeza, grueso del cuello abajo y arriba
 const PLANTA_MAX = 220, PLANTA_CRECE = 30;
 const TRAMPA_TURNOS = 2;     // turnos suyos que se pasa sin poder moverse
 const AMUNT_R = 120;
@@ -247,21 +260,44 @@ Object.assign(OBJETOS, {
       const dir = o.tx >= o.x0 ? 1 : -1, W = NESSY_CABEZA;
       const im = imagenArma(o.abre ? 'nessy_abre' : 'nessy_cierra') || imagenArma('nessy_cierra');
       const H = im ? im.naturalHeight * W / im.naturalWidth : W * 0.7;
-      // el cuello sale del agua y llega a la nuca (detrás y debajo de la boca)
-      const bx = o.x0, by = AGUA_Y + 40, nx = o.x - dir * W * 0.48, ny = o.y + H * 0.42;
-      const c1x = bx - dir * 50, c1y = by - (by - ny) * 0.55, c2x = nx - dir * 80, c2y = ny + 30;
+      // el cuello sale del agua y llega hasta el cuello que ya trae el dibujo de la cabeza; se hace con trocitos sacados
+      // de ese mismo dibujo (lomo con manchas y barriga con anillos), así cuello y cabeza son iguales
+      const bx = o.x0, by = AGUA_Y + 40;
+      const nx = im ? o.x + dir * W * -0.596 : o.x - dir * W * 0.48, ny = im ? o.y + H * 0.397 : o.y + H * 0.42;
+      const c1x = bx - dir * 40, c1y = by - (by - ny) * 0.45, c2x = nx, c2y = Math.min(by, ny + Math.max(60, (by - ny) * 0.35));
       const z = Z(), pt = t => { const u = 1 - t; return [u * u * u * bx + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * nx, u * u * u * by + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * ny]; };
-      const largo = Math.hypot(nx - bx, ny - by) * 1.3, n = Math.max(20, Math.ceil(largo / 5));
-      for (const [extra, col, desp] of [[3, '#06140c', 0], [0, '#0f8a3a', 0], [-0.5, '#8edd30', 1]]) {
-        g.fillStyle = col;
-        for (let i = 0; i <= n; i++) {
-          const t = i / n, [x, y] = pt(t), r = (NESSY_CUELLO[0] + (NESSY_CUELLO[1] - NESSY_CUELLO[0]) * t);
-          const rr = extra >= 0 ? r + extra : r * (1 + extra), [sx, sy] = aPantalla(x + (desp ? dir * r * 0.45 : 0), y);
-          g.beginPath(); g.arc(sx, sy, rr * z, 0, 7); g.fill();
+      const imc = imagenArma('nessy_cierra'), tira = im && imc && trozoCuello(imc);   // siempre de la cabeza con la boca cerrada (en la abierta, la mandíbula tapa el cuello)
+      if (tira) {
+        const ancho0 = W * 0.6, ancho1 = W * 0.53;   // grueso del cuello abajo y arriba (arriba, igual que el del dibujo)
+        const N = 160, P = []; let L = 0;
+        for (let i = 0; i <= N; i++) { const q = pt(i / N); if (i) L += Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]); P.push([q[0], q[1], L]); }
+        // tiras finas (3 filas del trocito cada vez) siguiendo la curva, para que el borde quede liso en las curvas;
+        // se cuenta desde la cabeza hacia abajo para que los anillos empalmen con los del dibujo
+        let k = N, fila = 0; const PASO = 3, [ox, oy] = aPantalla(bx, by); g.imageSmoothingEnabled = true;   // un solo temblor para todo el cuello
+        for (let d = L; d >= 0; ) {
+          while (k > 0 && P[k - 1][2] > d) k--;
+          const b = P[k], a = P[Math.max(0, k - 1)], f = b[2] > a[2] ? (d - a[2]) / (b[2] - a[2]) : 0;
+          const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, t = d / L;
+          const sc = (ancho0 + (ancho1 - ancho0) * t) / tira.anchoCuello;
+          const sx = ox + (x - bx) * z, sy = oy + (y - by) * z, fy = tira.height - PASO - fila;
+          g.save(); g.translate(sx, sy); g.rotate(Math.atan2(b[0] - a[0], -(b[1] - a[1]) || -1e-6)); g.scale(dir * sc * z, sc * z);
+          g.drawImage(tira, 0, fy, tira.width, PASO, -tira.centro, -PASO / 2 - 0.6, tira.width, PASO + 1.2); g.restore();
+          fila = (fila + PASO) % (tira.height - PASO + 1);
+          d -= PASO * sc;
+        }
+      } else {
+        const largo = Math.hypot(nx - bx, ny - by) * 1.3, n = Math.max(20, Math.ceil(largo / 5));
+        for (const [extra, col, desp] of [[3, '#06140c', 0], [0, '#0f8a3a', 0], [-0.5, '#8edd30', 1]]) {
+          g.fillStyle = col;
+          for (let i = 0; i <= n; i++) {
+            const t = i / n, [x, y] = pt(t), r = (NESSY_CUELLO[0] + (NESSY_CUELLO[1] - NESSY_CUELLO[0]) * t);
+            const rr = extra >= 0 ? r + extra : r * (1 + extra), [sx, sy] = aPantalla(x + (desp ? dir * r * 0.45 : 0), y);
+            g.beginPath(); g.arc(sx, sy, rr * z, 0, 7); g.fill();
+          }
         }
       }
       enMundo(o.x, o.y, () => {
-        if (im) { g.translate(-W * 0.36, -H * 0.02); g.imageSmoothingEnabled = true; g.drawImage(im, -W / 2, -H / 2, W, H); return; }
+        if (im) { g.translate(-W * 0.36, -H * 0.02); g.imageSmoothingEnabled = true; const cs = im.naturalHeight * NESSY_CORTE; g.drawImage(im, 0, 0, im.naturalWidth, cs, -W / 2, -H / 2, W, H * NESSY_CORTE); return; }
         elipse(-30, 0, 60, 34, '#0e2a1a'); elipse(-30, 0, 57, 31, '#2f8a4a'); RR(-20, -18, 8, 8, '#ffe040');
         if (o.abre) { g.fillStyle = '#5a0a0a'; g.beginPath(); g.moveTo(25, 0); g.lineTo(-10, -12); g.lineTo(-10, 16); g.fill(); }
       }, 0, dir);
