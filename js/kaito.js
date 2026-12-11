@@ -8,12 +8,12 @@
 //   · CHINCHETAS: cinco chinchetas que se dispersan y se quedan en el suelo sin que se vean.
 //     Quitan 5 al que le dan y 5 al que pisa una. Duran 10 turnos.
 // =====================================================================
-const KAITO_V = 5.2, KAITO_GIRO = 0.075, KAITO_TIEMPO = 720, KAITO_R = 74, KAITO_DAÑO = 75;   // la explosión, como la del masclet
+const KAITO_V = 5.2, KAITO_GIRO = 0.075, KAITO_TIEMPO = 720, KAITO_R = 210, KAITO_DAÑO = 100;   // la explosión, como la del masclet de 20 pavos
 const KAME_V = 9, KAME_R = 15, KAME_DAÑO = 50;
 const CHINCHETA_DAÑO = 5, CHINCHETA_TURNOS = 10;
 {
   const nuevas = [
-    { id: 'kaito', nombre: 'ATAC DE KAITO', tipo: 'usa', municion: 1, desc: 'TE ENVUELVE UNA LLAMA ROJA Y SALES VOLANDO: TÚ GIRAS. DONDE ATERRIZAS REVIENTA COMO UN MASCLET. DISPARA PARA CAER YA.' },
+    { id: 'kaito', nombre: 'ATAC DE KAITO', tipo: 'usa', municion: 1, desc: 'TE ENVUELVE UNA LLAMA ROJA Y SALES VOLANDO: TÚ GIRAS. DONDE ATERRIZAS REVIENTA COMO UN MASCLET DE 20 PAVOS. DISPARA PARA CAER YA.' },
     { id: 'kamehame', nombre: 'KAME-HAME', tipo: 'apunta', municion: 1, desc: 'UNA BOLA DE FUEGO AMARILLA EN LÍNEA RECTA. AGUJEREA TODO HASTA EL FINAL Y QUITA 50 A CADA UNO QUE PILLA.' },
     { id: 'chinchetas', nombre: 'CHINCHETAS', tipo: 'carga', municion: 2, desc: 'CINCO CHINCHETAS QUE SE QUEDAN EN EL SUELO Y NO SE VEN. QUITAN 5 AL QUE PILLAN Y 5 AL QUE PISA UNA. DURAN 10 TURNOS.' },
   ];
@@ -106,7 +106,7 @@ Object.assign(OBJETOS, {
       const c = o.cuc;
       // explota donde llega; el que lo lanza no se hace daño
       c.invisible = true; explota(x, y, KAITO_R, KAITO_DAÑO, { texto: '¡BOOOM!' }); c.invisible = false;
-      J.temblor = Math.max(J.temblor, 18);
+      J.temblor = Math.max(J.temblor, 40);
       for (let i = 0; i < 24; i++) { const a = rnd(0, 6.28), v = rnd(2, 6); particula({ tipo: 'fuego', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, r: rnd(5, 10), vida: rnd(20, 36) }); }
       // se queda en el hoyo y cae
       c.kaito = false; c.x = clamp(x, 10, MW - 10); c.y = y + ALTO_CUC / 2; c.vx = c.vy = 0; c.estado = 'aire'; c.cima = c.y; c.rot = 0; c.sinCaida = true;   // después de su propio atac no se hace daño al caer
