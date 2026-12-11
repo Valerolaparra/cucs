@@ -19,7 +19,7 @@ const ESPECIALES = [
   { id: 'masaje', de: 'silver', nombre: 'MASAJE', tipo: 'objetivo', desc: 'CURA 40 A UNO DE TU EQUIPO.' },
   { id: 'alarma', de: 'heman', nombre: 'ALARMA DE INCENDIO', tipo: 'accion', desc: 'TODOS LOS RIVALES SALTAN DEL SUSTO.' },
   { id: 'pantallazo', de: 'jaume', nombre: 'PANTALLAZO AZUL', tipo: 'accion', desc: 'EL SIGUIENTE EQUIPO PIERDE EL TURNO.' },
-  { id: 'cerveza', de: 'pirul', nombre: 'SELECCIÓN DE BIRRAS', tipo: 'carga', desc: 'LATA, BOTELLÍN Y TERCIO, BIEN AGITADOS. REVIENTAN UNO TRAS OTRO CUANDO TÚ DIGAS.' },
+  { id: 'cerveza', de: 'pirul', nombre: 'SELECCIÓN DE BIRRAS', tipo: 'carga', desc: 'CINCO BIRRAS BIEN AGITADAS: LATAS, BOTELLINES Y UN TERCIO. REVIENTAN UNO TRAS OTRO CUANDO TÚ DIGAS.' },
   { id: 'cubitos', de: 'prosikito', nombre: 'CUBITOS DE HIELO', tipo: 'apunta', desc: 'DIEZ CUBITOS SEGUIDOS. CADA UNO QUITA 7 Y EL QUE RECIBE UNO SE QUEDA CONGELADO SU SIGUIENTE TURNO.' },
   { id: 'desaparece', de: 'salva', nombre: 'DESAPARECE', tipo: 'usa', desc: 'INVISIBLE E INTOCABLE HASTA SU TURNO.' },
   { id: 'perreo', de: 'concu', nombre: 'PERREO', tipo: 'accion', desc: 'LOS DE CERCA BAILAN Y PIERDEN EL TURNO.' },
@@ -33,14 +33,29 @@ ICONO_DE.cerveza = 'cerveza';
 
 // Munición: la especial propia vale una vez por partida; las de las cajas son del equipo
 function quedan(c, id) {
-  if (J.armaUnica) return id === J.armaUnica || id === 'pasar' || id === 'toalla' ? Infinity : 0;   // modo una sola arma
+  if (J.armaUnica) return id === J.armaUnica || id === 'pasar' || id === 'toalla' ? Infinity : ((c.eq.cajas || {})[id] || 0);   // modo una sola arma: esa y las de las cajas
   const a = ARMA[id], m = c.eq.municion[id] || 0;
   return a.especial ? m + (a.de === c.id && !c.especialUsado && J.especialesListos !== false ? 1 : 0) : m;
 }
 function gasta(c, id) {
+  if (J.armaUnica) { if (id !== J.armaUnica && c.eq.cajas && c.eq.cajas[id] > 0) c.eq.cajas[id]--; return; }
   const a = ARMA[id];
   if (a.especial && a.de === c.id && !c.especialUsado && J.especialesListos !== false) { c.especialUsado = true; return; }
   if (c.eq.municion[id] !== Infinity) c.eq.municion[id] = Math.max(0, (c.eq.municion[id] || 0) - 1);
+}
+// devuelve lo gastado si al final no se ha podido usar
+function devuelve(c, id) {
+  if (J.armaUnica) { if (id !== J.armaUnica) (c.eq.cajas = c.eq.cajas || {})[id] = ((c.eq.cajas || {})[id] || 0) + 1; return; }
+  if (ARMA[id].especial) return;
+  if (c.eq.municion[id] !== Infinity) c.eq.municion[id] = (c.eq.municion[id] || 0) + 1;
+}
+// en el modo una sola arma las cajas traen armas que van de flojas a bestias según avanza la partida
+function armaCajaUnica() {
+  const ronda = Math.floor((J.turnos || 0) / Math.max(1, J.equipos.length)), tope = Math.min(10, 2.5 + ronda * 0.7);
+  const vale = a => a.tipo !== 'pronto' && a.id !== J.armaUnica && a.id !== 'pasar' && a.id !== 'toalla' && (typeof OCULTAS === 'undefined' || !OCULTAS.has(a.id));
+  const nivel = a => DESTRUCCION[a.id] ?? 5;
+  const L = ARMAS.filter(a => vale(a) && nivel(a) <= tope && nivel(a) >= tope - 3);
+  return pick(L.length ? L : ARMAS.filter(vale)).id;
 }
 function listaArmas(c) { return ARMAS.filter(a => a.tipo !== 'pronto' && quedan(c, a.id) > 0); }   // las que no tienes no salen: así son sorpresa
 const vivo = o => o.estado !== 'muerto' && o.estado !== 'ahogado' && o.vida > 0;
@@ -196,11 +211,11 @@ const ESP = {
   },
   cerveza(c, f, hx, hy, dx, dy) {
     const v = 3 + f * 14;
-    // la selección: una lata, un botellín y un tercio, en abanico y reventando uno detrás de otro
+    // la selección: cinco birras (lata, botellín, tercio, botellín y lata), en abanico y reventando una detrás de otra
     const m = Math.round(mechaDe(c.eq, 'cerveza') * 60 * LENTO), a = Math.atan2(dy, dx);
-    BIRRAS.forEach((b, k) => {
-      const ak = a + (k - 1) * 0.13, vk = v * (1 - 0.06 * Math.abs(k - 1));
-      J.obj.push({ tipo: 'cerveza', birra: b.id, x: hx, y: hy, vx: Math.cos(ak) * vk, vy: Math.sin(ak) * vk, r: 4, fisica: true, t: 0, activo: true, camara: k === 1, rot: 0, dueño: c, mecha: m + k * 14 });
+    ['lata', 'botellin', 'tercio', 'botellin', 'lata'].forEach((id, k) => {
+      const ak = a + (k - 2) * 0.11, vk = v * (1 - 0.05 * Math.abs(k - 2));
+      J.obj.push({ tipo: 'cerveza', birra: id, x: hx, y: hy, vx: Math.cos(ak) * vk, vy: Math.sin(ak) * vk, r: 4, fisica: true, t: 0, activo: true, camara: k === 2, rot: 0, dueño: c, mecha: m + k * 14 });
     });
     SONIDO.aire(); chasquido(0.2, 0.15, 3000, null, null, 'highpass');
     return 'retirada';
@@ -524,7 +539,7 @@ Object.assign(OBJETOS, {
       if (o.t % 30 === 0) chasquido(0.05, 0.08, 4000, null, null, 'highpass');
       if (o.t >= (o.mecha || 150)) {
         const b = BIRRAS.find(b => b.id === o.birra) || BIRRAS[0];
-        explota(o.x, o.y - 3, 36, 30, { texto: b.grito });
+        explota(o.x, o.y - 3, 72, 60, { texto: b.grito });   // el doble que al principio (36 y 30)
         for (let k = 0; k < 2; k++) J.obj.push({ tipo: 'botecito', x: o.x, y: o.y - 6, vx: rnd(-3.6, 3.6), vy: rnd(-7.5, -4), t: 0, rot: 0, activo: true });
         for (let i = 0; i < 20; i++) particula({ tipo: 'gota', x: o.x, y: o.y, vx: rnd(-3, 3), vy: rnd(-5, -1), g: G, r: rnd(1.5, 3), vida: 50, col: pick(['#fffbe8', '#ffd84a', '#ffe9a0']) });
         o.muerto = true;
@@ -783,8 +798,9 @@ function recogeCaja(c, o) {
     const basicas = ['traca', 'masclet', 'avioneta', 'mierda', 'carro', 'alcantarilla', 'extintor', 'pale', 'martillo',
       'mascleta', 'castillo', 'crema', 'apisonadora', 'bombona', 'taladro', 'escalera', 'paraguas', 'patinete', 'wallapop', 'ladrillos', 'dron', 'muelle',
       'cuquis', 'ratolines', 'splinter', 'boladrac', 'borracho', 'mosquitos', 'avispero', 'planta', 'trampa', 'kinton', 'perforadora', 'amunt'];
-    const r = Math.random(), id = r < 0.1 ? pick(['caloret', 'dana', 'ximobayo', 'nitdelfoc', 'petardobomba', 'ovni', 'forca', 'dragon', 'corda', 'cupido']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
-    c.eq.municion[id] = (c.eq.municion[id] || 0) + 1;
+    const r = Math.random(), id = J.armaUnica ? armaCajaUnica() : r < 0.1 ? pick(['caloret', 'dana', 'ximobayo', 'nitdelfoc', 'petardobomba', 'ovni', 'forca', 'dragon', 'corda', 'cupido']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
+    if (J.armaUnica) (c.eq.cajas = c.eq.cajas || {})[id] = (c.eq.cajas[id] || 0) + 1;
+    else c.eq.municion[id] = (c.eq.municion[id] || 0) + 1;
     rotulo(ARMA[id].nombre, c.x, c.y - ALTO_CUC - 24, { col: ARMA[id].especial ? '#ffd23f' : '#ffffff', tam: 1.5, vida: 90 });
     aviso(`LOS ${c.eq.nombre} TIENEN ${ARMA[id].nombre}`);
   }

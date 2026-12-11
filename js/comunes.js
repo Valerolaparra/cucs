@@ -28,6 +28,7 @@ const ponVeneno = (c, d, n) => { if (!c.veneno || c.veneno.n < n || c.veneno.d <
 // ---------------------------------------------------------------------
 //  Lo que hace cada una al usarla (mismo convenio que ESP)
 // ---------------------------------------------------------------------
+const HIDROMIEL_MAX = 45;
 Object.assign(ESP, {
   rusco(c) {
     c.accion = { pose: 'lanza0', t: 95 };
@@ -35,7 +36,7 @@ Object.assign(ESP, {
     rotulo(pick(['¡PRRRRT!', '¡PFFFFF!', '¡BRRROOOP!']), c.x - c.dir * 20, c.y - ALTO_CUC - 10, { tam: 2, col: '#b8c870', vida: 80 });
     return 'retirada';
   },
-  hidromiel(c) {
+  hidromiel(c) {   // quita como mucho HIDROMIEL_MAX a cada uno
     c.chorro = true;
     J.obj.push({ tipo: 'chorro', clase: 'meada', cuc: c, t: 0, gotas: [], daño: new Map(), activo: true });
     if (c.angulo > 20 || c.angulo < -70) c.angulo = -20;
@@ -262,7 +263,7 @@ Object.assign(OBJETOS, {
         if (!meada && (p.t > 160 || Terreno.solido(p.x, p.y))) { p.muerta = true; continue; }
         const v = cucEn(p.x, p.y, meada ? 2 : p.r * 0.6, c);
         if (v) {
-          if (meada) { p.muerta = true; o.daño.set(v, (o.daño.get(v) || 0) + 0.3); v.vx += p.vx * 0.01; }
+          if (meada) { p.muerta = true; o.daño.set(v, (o.daño.get(v) || 0) + 0.15); v.vx += p.vx * 0.01; }
           else if (!(v.borracho > 0) && v.fumadoPor !== o) {
             v.borracho = Math.max(v.borracho || 0, 1); v.fumadoPor = o;
             rotulo(pick(['¡QUÉ COLOCÓN!', '¡JAJAJA!', '¡QUÉ HAMBRE!']), v.x, v.y - ALTO_CUC - 30, { tam: 1.5, col: '#c8f0a0', vida: 70 });
@@ -271,7 +272,8 @@ Object.assign(OBJETOS, {
       }
       o.gotas = o.gotas.filter(p => !p.muerta);
       // la meada quita vida poco a poco (se enseña de vez en cuando, no gota a gota)
-      if (o.t % 20 === 0) for (const [v, n] of o.daño) { const d = Math.floor(n); if (d > 0) { daña(v, d); o.daño.set(v, n - d); if (meada) rotulo(pick(['¡AJ!', '¡QUÉ ASCO!', '¡EH!']), v.x, v.y - ALTO_CUC - 30, { tam: 1.2, col: '#f2d64a', vida: 30 }); } }
+      if (o.t % 20 === 0) for (const [v, n] of o.daño) { let d = Math.floor(n);
+        if (meada) { o.total = o.total || new Map(); d = Math.min(d, HIDROMIEL_MAX - (o.total.get(v) || 0)); o.total.set(v, (o.total.get(v) || 0) + Math.max(0, d)); } if (d > 0) { daña(v, d); o.daño.set(v, n - d); if (meada) rotulo(pick(['¡AJ!', '¡QUÉ ASCO!', '¡EH!']), v.x, v.y - ALTO_CUC - 30, { tam: 1.2, col: '#f2d64a', vida: 30 }); } }
       if (!vale && !o.gotas.length) { o.muerto = true; c.chorro = false; }
     },
     dibuja(o) {

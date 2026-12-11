@@ -85,11 +85,13 @@ function explota(x, y, r, dano, op = {}) {
   for (const c of J.cucs) {
     if (c.estado === 'muerto' || c.estado === 'ahogado') continue;
     const cx = c.x, cy = c.y - ALTO_CUC / 2;
-    const d = Math.hypot(cx - x, cy - y), alcance = ALCANCE_ONDA * (r + ALTO_CUC * 0.5);
+    // si revienta encima del cuerpo (impacto directo) cuenta como en el centro, venga de lado o cayendo en la cabeza
+    const encima = Math.abs(x - c.x) < 15 && y > c.y - ALTO_CUC - 6 && y < c.y + 6;
+    const d = encima ? Math.min(10, Math.hypot(cx - x, cy - y)) : Math.hypot(cx - x, cy - y), alcance = ALCANCE_ONDA * (r + ALTO_CUC * 0.5);
     if (d > alcance) continue;
     // la onda pierde fuerza deprisa con la distancia y en el borde ya no hace nada
     const f = caidaOnda(d, alcance);
-    const n = Math.round(dano * f);
+    const n = Math.min(op.tope ?? Infinity, Math.round(dano * f));
     if (n > 0) daña(c, n);
     const nx = (cx - x) / (d || 1), ny = (cy - y) / (d || 1);
     const fuerza = (op.empuje ?? 1) * (2 + r / 7) * f;
@@ -249,7 +251,7 @@ function pasoGolpe(c) {
         alguno = true;
         o.dir = -c.dir;                                   // se gira hacia quien le pega y encaja el golpe
         daña(o, punyo ? 36 : 24);
-        if (punyo) empuja(o, c.dir * 3.4, -7.8); else empuja(o, c.dir * 8.8, -3.2);
+        if (punyo) empuja(o, c.dir * 2.8, -6.6); else empuja(o, c.dir * 6.4, -6.2);   // la patada lo lanza en parábola hacia arriba
         o.accion = { pose: 'golpe0', t: 16 }; o.rot = 0; o.giro *= 0.5;
         const ix = c.x + c.dir * (punyo ? 26 : 30), iy = c.y - (punyo ? 46 : 30);
         for (let i = 0; i < 14; i++) { const a = rnd(0, 6.28), v = rnd(2, 5); particula({ tipo: 'chispa', x: ix, y: iy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rnd(1.2, 2.2), vida: rnd(10, 20), col: pick(['#ffffff', '#fff6c2', '#ffd23f']) }); }
@@ -271,7 +273,7 @@ function escopetazo(c, x, y, dx, dy) {
     const o = cucEn(px, py, 0, c);
     if (d > 12 && typeof golpeaObjetos === 'function' && golpeaObjetos(px, py, 10)) { J.trazas.push({ x0: x, y0: y, x1: px, y1: py, t: 0 }); return; }
     if (o) {
-      daña(o, 30); empuja(o, dx * 5.5, dy * 3 - 2.5);
+      daña(o, 25); empuja(o, dx * 5.5, dy * 3 - 2.5);
       J.trazas.push({ x0: x, y0: y, x1: px, y1: py, t: 0 });
       particula({ tipo: 'corcho', x: px, y: py, vx: -dx * 2 + rnd(-1, 1), vy: -3, g: G, r: 2, col: '#c89a5a', vida: 60 });
       rotulo('¡PLOC!', px, py - 20, { tam: 2, col: '#ffe070', vida: 35 });
@@ -314,7 +316,7 @@ const OBJETOS = {
       for (let i = 0; i < pasos; i++) {
         o.x += o.vx / pasos; o.y += o.vy / pasos;
         if (o.y > AGUA_Y) { chapuzon(o.x, 10); o.muerto = true; return; }
-        if (Terreno.solido(o.x, o.y) || cucEn(o.x, o.y, 0, o.t < 8 ? o.dueño : null)) { explota(o.x, o.y, 38, 52, { texto: '¡TRO!' }); o.muerto = true; return; }
+        if (Terreno.solido(o.x, o.y) || cucEn(o.x, o.y, 0, o.t < 8 ? o.dueño : null)) { explota(o.x, o.y, 38, 61, { texto: '¡TRO!', tope: 50 }); o.muerto = true; return; }   // un impacto directo quita 50 justos
       }
       if (o.x < -400 || o.x > MW + 400) o.muerto = true;
     },

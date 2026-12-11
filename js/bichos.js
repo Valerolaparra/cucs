@@ -284,10 +284,10 @@ Object.assign(OBJETOS, {
       if (o.t % 20 === 0) chasquido(0.05, 0.05, 5000, null, null, 'highpass');
       if (o.t >= o.mecha) {
         // revienta como muchos petardos juntos; parada van muy concentrados, en el aire se reparten más
-        const quieta = o.rueda || Math.hypot(o.vx, o.vy) < 1, abre = quieta ? 22 : 48;
+        const quieta = o.rueda || Math.hypot(o.vx, o.vy) < 1, abre = quieta ? 45 : 80;   // antes 22 y 48: ahora llega más lejos
         for (let k = 0; k < 9; k++) {
           const a = rnd(0, Math.PI * 2), d = k === 0 ? 0 : rnd(0.3, 1) * abre;
-          J.obj.push({ tipo: 'petardazo', x: o.x + Math.cos(a) * d, y: o.y + Math.sin(a) * d * 0.8, t: -k * 2 - Math.round(rnd(0, 2)), r: 30, dano: 12, texto: k === 0 ? '¡PA-PA-PA-PAM!' : false, activo: true });
+          J.obj.push({ tipo: 'petardazo', x: o.x + Math.cos(a) * d, y: o.y + Math.sin(a) * d * 0.8, t: -k * 2 - Math.round(rnd(0, 2)), r: 40, dano: 12, texto: k === 0 ? '¡PA-PA-PA-PAM!' : false, activo: true });
         }
         const [c1, c2] = BOLA_COLOR[o.col];
         for (let i = 0; i < 26; i++) particula({ tipo: 'chispa', x: o.x, y: o.y, vx: rnd(-5, 5), vy: rnd(-6, 2), r: rnd(1.5, 3), vida: rnd(20, 40), g: 0.08, col: i % 2 ? c1 : c2 });
@@ -505,7 +505,7 @@ const DESTRUCCION = {
   punyo: 1, patada: 1.5, escopeta: 2, coet: 3, trodebac: 3, pasar: 0, toalla: 0,
   paraguas: 1, escalera: 1, pale: 1.5, muelle: 2, ladrillos: 2, patinete: 3, martillo: 3, extintor: 3.5, cuerda: 3.5, alcantarilla: 4, taladro: 4, wallapop: 4.5,
   rusco: 2, hidromiel: 2, moco: 2, cazalla: 2.5, jagger: 2.5, sushi: 3, mierda: 3, humareda: 3.5,
-  traca: 4, carro: 4, avioneta: 4.5, ratolines: 5, cuquis: 4.5, boladrac: 5.5, borracho: 5, masclet: 5, dron: 5, toxico: 5.5, apisonadora: 6, bombona: 6,
+  traca: 4, carro: 4, avioneta: 4.5, ratolines: 5, cuquis: 4.5, boladrac: 3,   /* básica: desde el principio */ borracho: 5, masclet: 5, dron: 5, toxico: 5.5, apisonadora: 6, bombona: 6,
   splinter: 6, castillo: 6.5, mascleta: 7, crema: 7,
   ovni: 7.5, nitdelfoc: 8, petardobomba: 8.5, caloret: 9, ximobayo: 9.5, dana: 10,
 };

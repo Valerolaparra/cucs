@@ -702,7 +702,7 @@ function dianaEn(x, y, m) { return J.obj.find(o => !o.muerto && ROMPIBLES.includ
     if (o) { OBJETOS[o.tipo].golpe(o, 35); rotulo('¡PAM!', x, y - 16, { tam: 1.5, col: '#ffe070', vida: 35 }); return true; }
     return antes(x, y, m);
   };
-  for (const [tipo, revienta] of [['coet', o => palmeraCoet(o.x, o.y)], ['trodebac', o => explota(o.x, o.y, 38, 52, { texto: '¡TRO!' })]]) {
+  for (const [tipo, revienta] of [['coet', o => palmeraCoet(o.x, o.y)], ['trodebac', o => explota(o.x, o.y, 38, 61, { texto: '¡TRO!', tope: 50 })]]) {
     const paso = OBJETOS[tipo].paso;
     OBJETOS[tipo].paso = function (o) {
       paso.call(this, o);

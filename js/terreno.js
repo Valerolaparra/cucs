@@ -5,7 +5,8 @@
 //  mascara[y * MW + x] = 1 si hay tierra.
 // =====================================================================
 
-const MW = 2800, MH = 1400;          // tamaño del mundo en unidades (1 unidad = 1 píxel de la isla)
+let MW = 2800, MH = 1400;            // tamaño del mundo en unidades (1 unidad = 1 píxel de la isla); cambia en cada partida
+const MW_BASE = 2800, MH_BASE = 1400, AGUA_BASE = MH_BASE - 120;   // el mapa se diseña a este tamaño y luego se amplía o se encoge
 let AGUA_Y = MH - 120;               // nivel del agua
 
 const ESCENARIOS = [
@@ -49,9 +50,19 @@ const Terreno = {
     return [nx / l, ny / l];
   },
 
+  // tamaño del mapa: 1 es el de siempre, 0.5 la mitad y 1.5 vez y media
+  tamaño(s) {
+    this.escala = s;
+    MW = Math.round(MW_BASE * s / 4) * 4; MH = Math.round(MH_BASE * s / 4) * 4; AGUA_Y = MH - 120;
+    if (this.mascara.length !== MW * MH) this.mascara = new Uint8Array(MW * MH);
+  },
+
   genera(esc, semilla) {
     this.esc = esc;
     const R = semillaAzar(semilla);
+    // se diseña a tamaño base y al final se escala: guardo el tamaño de verdad y pongo el base mientras tanto
+    const escala = this.escala || 1, MWr = MW, MHr = MH, AGr = AGUA_Y;
+    MW = MW_BASE; MH = MH_BASE; AGUA_Y = AGUA_BASE;
     const tabla = new Float32Array(512 * 512).map(() => R());
     const ruido = (x, y) => {
       const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
@@ -62,7 +73,9 @@ const Terreno = {
     const fbm = (x, y, oct = 4) => { let s = 0, a = 0.5, f = 1; for (let o = 0; o < oct; o++) { s += a * ruido(x * f, y * f); a *= 0.5; f *= 2.03; } return s; };
     // cada partida tiene una forma distinta
     // ('gigante' sigue existiendo para probar con ?plantilla=gigante, pero no sale: se ve demasiado pixelado)
-    const PLANTILLAS = ['islas', 'montaña', 'valle', 'torres', 'flotante', 'caverna', 'letras', 'arcos', 'setas', 'queso', 'letras', 'arcos', 'setas'];
+    // las orgánicas (masas con salientes, huecos y brazos, como en los juegos de artillería clásicos) son las que más salen
+    const ORGANICAS = ['continente', 'dosislas', 'cueva', 'archipielago'];
+    const PLANTILLAS = [...ORGANICAS, ...ORGANICAS, ...ORGANICAS, 'islas', 'montaña', 'valle', 'torres', 'flotante', 'caverna', 'letras', 'arcos', 'setas', 'queso'];
     const plantilla = this.plantillaPrueba || PLANTILLAS[Math.floor(R() * PLANTILLAS.length)];
     this.plantilla = plantilla;
     const campana = (x, c, w) => Math.exp(-(((x - c) / w) ** 2));
@@ -149,6 +162,32 @@ const Terreno = {
       const n = 5 + Math.floor(R() * 3);
       for (let i = 0; i < n; i++) formas.push({ tipo: 'seta', x: MW * (0.1 + 0.8 * (i + 0.2 + R() * 0.6) / n), top: MH * (0.25 + R() * 0.4), R: 110 + R() * 90, w: 36 + R() * 30 });
     }
+    // masas orgánicas: ruido con las coordenadas retorcidas (salen salientes y brazos) más un sesgo que decide dónde hay masa
+    const organica = ORGANICAS.includes(plantilla);
+    const bolas = [];
+    if (plantilla === 'archipielago') {
+      const n = 5 + Math.floor(R() * 3);
+      for (let i = 0; i < n; i++) bolas.push({ x: MW * (0.1 + 0.8 * (i + 0.15 + R() * 0.7) / n), y: MH * (0.3 + R() * 0.42), rx: 190 + R() * 160, ry: 120 + R() * 110 });
+    }
+    const hueco2 = MW * (0.38 + R() * 0.24), techoBase = MH * (0.16 + R() * 0.08), cumbre = MH * (0.3 + R() * 0.14);
+    const sesgo = (x, y) => {
+      const orilla = Math.max(0, 1 - Math.min(x, MW - x) / 380);   // hacia los bordes del mapa la tierra se hunde en el agua
+      if (plantilla === 'continente') {
+        const alto = AGUA_Y - (AGUA_Y - cumbre) * (0.55 + 0.45 * campana(x, MW / 2, MW * 0.33)) - (fbm(x / 500, 4.2, 2) - 0.5) * 300;
+        return (y - alto) / 260 - orilla * 2.5;
+      }
+      if (plantilla === 'dosislas') {
+        const alto = AGUA_Y - (AGUA_Y - cumbre) * (0.6 + 0.4 * Math.max(campana(x, MW * 0.25, MW * 0.15), campana(x, MW * 0.75, MW * 0.15))) - (fbm(x / 500, 6.1, 2) - 0.5) * 260;
+        return (y - alto) / 260 - orilla * 2.5 - campana(x, hueco2, 150) * 3.2;
+      }
+      if (plantilla === 'cueva') {
+        const suelo = MH * 0.66 + (fbm(x / 400, 2.7, 3) - 0.5) * 380, techo = techoBase + (fbm(x / 300, 8.3, 3) - 0.5) * 260;
+        return Math.max((y - suelo) / 240, (techo - y) / 200) - orilla * 1.2;
+      }
+      let b = -1.6;   // archipiélago: islas sueltas en el aire
+      for (const o of bolas) { const dx = (x - o.x) / o.rx, dy = (y - o.y) / o.ry; b = Math.max(b, (1 - Math.sqrt(dx * dx + dy * dy)) * 2.2); }
+      return Math.max(b, (y - (AGUA_Y - 40)) / 120);
+    };
     const agujerosQueso = [];
     if (plantilla === 'queso') for (let i = 0; i < 26; i++) agujerosQueso.push({ x: MW * (0.12 + R() * 0.76), y: MH * (0.4 + R() * 0.45), r: 28 + R() * 70 });
     const sup = x => {
@@ -174,12 +213,19 @@ const Terreno = {
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
       const x = i * P, y = j * P, s0 = sup(x), rr = (fbm(x / 160, y / 160) - 0.5) * 2.4;
       let d = (y - s0) / 70 + rr;
+      if (organica) {
+        // coordenadas retorcidas: así la tierra hace salientes, cuevas abiertas y brazos que cuelgan
+        const wx = x + (fbm(x / 380 + 3, y / 380 + 11, 3) - 0.5) * 760, wy = y + (fbm(x / 380 + 21, y / 380 + 5, 3) - 0.5) * 640;
+        d = (fbm(wx / 210, wy / 210, 5) - 0.5) * 12 + sesgo(x, y) * 2.4;
+        const ag = fbm(x / 70 + 61, y / 70 + 13, 3);   // agujeros redondos sueltos por dentro
+        if (ag > 0.68) d -= (ag - 0.68) * 60;
+      }
       // cuevas y agujeros por dentro
       const cueva = fbm(x / 110 + 40, y / 90 + 17, 3);
-      if (cueva > 0.62 && y > s0 + 50 && !silueta) d -= (cueva - 0.62) * 40;
+      if (cueva > 0.62 && y > s0 + 50 && !silueta && !organica) d -= (cueva - 0.62) * 40;
       // alguna isla flotante
       const nube = fbm(x / 140 + 90, y / 70 + 50, 3);
-      if (!['caverna', 'gigante', 'letras', 'arcos'].includes(plantilla) && y < MH * 0.45 && y > 180 && nube > 0.7) d = Math.max(d, (nube - 0.7) * 30);
+      if (!['caverna', 'gigante', 'letras', 'arcos', 'cueva', 'archipielago'].includes(plantilla) && y < MH * 0.45 && y > 180 && nube > 0.7) d = Math.max(d, (nube - 0.7) * 30);
       if (silueta) d = Math.max(d, (silueta[j * GW + i] - 0.5) * 8 + rr * 0.35);
       for (const h of agujerosQueso) { const dd = Math.hypot(x - h.x, y - h.y); if (dd < h.r + 30) d = Math.min(d, (dd - h.r) / 6 + rr * 0.3); }
       for (const f of formas) {
@@ -217,18 +263,80 @@ const Terreno = {
       if (y > AGUA_Y + 40) d = Math.max(d, 1);
       den[j * GW + i] = d;
     }
-    const m = this.mascara;
+    // la parte de arriba del suelo en cada columna de la malla (null si solo hay aire hasta el agua)
+    const arriba = i => { for (let j = 0; j < GH; j++) if (den[j * GW + i] > 0) return j * P < AGUA_Y - 60 ? j * P : null; return null; };
+    // TÚNELES: galerías que serpentean por dentro de la tierra hacia los dos lados, anchas para que pase un cuc
+    const solidoEn = (x, y) => { const i = Math.round(x / P), j = Math.round(y / P); return i >= 0 && i < GW && j >= 0 && j < GH && den[j * GW + i] > 0; };
+    const nTuneles = ['flotante', 'letras'].includes(plantilla) ? 0 : organica ? 2 + Math.floor(R() * 3) : 1 + Math.floor(R() * 2);
+    for (let n = 0, intento = 0; n < nTuneles && intento < 200; intento++) {
+      const x0 = MW * (0.08 + R() * 0.84), y0 = AGUA_Y * (0.35 + R() * 0.5);
+      // tiene que empezar bien metido en la tierra
+      if (![[0, 0], [70, 0], [-70, 0], [0, 60], [0, -60]].every(([dx, dy]) => solidoEn(x0 + dx, y0 + dy))) continue;
+      n++;
+      const r = 36 + R() * 10, ang0 = (R() - 0.5) * 0.6;
+      for (const dir of [-1, 1]) {
+        let x = x0, y = y0, ang = ang0, fuera = 0;
+        const largo = 450 + R() * 700;
+        for (let l = 0; l < largo; l += 8) {
+          x += Math.cos(ang) * 8 * dir; y += Math.sin(ang) * 8;
+          ang = clamp(ang + (R() - 0.5) * 0.35 + (y > AGUA_Y * 0.8 ? -0.05 : 0), -0.7, 0.7);
+          if (x < 60 || x > MW - 60 || y > AGUA_Y - 50 || y < 40) break;
+          if (!solidoEn(x, y) && ++fuera > 12) break;   // ya ha salido al aire: hasta aquí
+          const ia = Math.max(0, Math.floor((x - r - 8) / P)), ib = Math.min(GW - 1, Math.ceil((x + r + 8) / P));
+          const ja = Math.max(0, Math.floor((y - r - 8) / P)), jb = Math.min(GH - 1, Math.ceil((y + r + 8) / P));
+          for (let jj = ja; jj <= jb; jj++) for (let ii = ia; ii <= ib; ii++) {
+            const dd = Math.hypot(ii * P - x, jj * P - y), k = jj * GW + ii;
+            if (dd < r + 8) den[k] = Math.min(den[k], (dd - r) / 6);
+          }
+        }
+      }
+    }
+    // PUENTES DE LADRILLO entre dos sitios altos con un barranco o agua en medio, con arcos por debajo
+    const puentes = [], nPuentes = ['letras'].includes(plantilla) ? 0 : (R() < 0.85 ? 1 : 0) + (R() < 0.45 ? 1 : 0);
+    for (let intento = 0; intento < 80 && puentes.length < nPuentes; intento++) {
+      const i0 = Math.floor(GW * (0.06 + R() * 0.75)), i1 = i0 + Math.floor((260 + R() * 560) / P);
+      if (i1 >= GW - 10) continue;
+      const y0 = arriba(i0), y1 = arriba(i1);
+      if (y0 === null || y1 === null || Math.abs(y0 - y1) > 150) continue;
+      if (!solidoEn(i0 * P, y0 + 50) || !solidoEn(i1 * P, y1 + 50)) continue;   // los dos extremos apoyados en tierra gruesa
+      const alto = Math.max(y0, y1);
+      let hondo = 0;
+      for (let i = i0 + 1; i < i1; i++) { const y = arriba(i); if (y === null || y > alto + 110) hondo++; }
+      if (hondo < (i1 - i0) * 0.45) continue;
+      const x0 = i0 * P - 24, x1 = i1 * P + 24;
+      if (puentes.some(b => x0 < b.x1 + 80 && x1 > b.x0 - 80)) continue;
+      const tramos = Math.max(1, Math.round((x1 - x0) / 240));
+      puentes.push({ x0, x1, y0: y0 + 2, y1: y1 + 2, g: 18 + R() * 6, arco: 70 + R() * 50, tramos });
+    }
+    // de vuelta al tamaño de verdad: la tierra se escala y se queda con el agua en su sitio
+    MW = MWr; MH = MHr; AGUA_Y = AGr;
+    const aBase = (x, y) => [x / escala, (y - AGUA_Y) / escala + AGUA_BASE];
+    const m = this.mascara, lad = this.ladrillo = new Uint8Array(MW * MH);
     for (let y = 0; y < MH; y++) {
-      const j = Math.floor(y / P), fy = y / P - j;
+      const yb = (y - AGUA_Y) / escala + AGUA_BASE;
+      const j = Math.floor(yb / P), fy = yb / P - j;
       for (let x = 0; x < MW; x++) {
-        const i = Math.floor(x / P), fx = x / P - i, k = j * GW + i;
-        const d = lerp(lerp(den[k], den[k + 1], fx), lerp(den[k + GW], den[k + GW + 1], fx), fy);
+        const xb = x / escala;
+        let d;
+        if (j < 0) d = -1;
+        else if (j >= GH - 1) d = 1;
+        else { const i = Math.min(GW - 2, Math.floor(xb / P)), fx = xb / P - i, k = j * GW + i; d = lerp(lerp(den[k], den[k + 1], fx), lerp(den[k + GW], den[k + GW + 1], fx), fy); }
+        for (const b of puentes) {
+          if (xb < b.x0 || xb > b.x1) continue;
+          const t = (xb - b.x0) / (b.x1 - b.x0), arribaB = lerp(b.y0, b.y1, t), abajoB = arribaB + b.g;
+          if (yb < arribaB || yb > abajoB + b.arco) continue;
+          // por debajo del tablero, la pared con un arco por tramo (más gruesa junto a los pilares)
+          const tl = (t * b.tramos) % 1, u = 2 * tl - 1, pared = b.arco * (1 - Math.sqrt(Math.max(0, 1 - u * u)) * 0.92);
+          if (yb <= abajoB || yb - abajoB < pared) { d = 1; lad[y * MW + x] = 1; }
+        }
         m[y * MW + x] = d > 0 ? 1 : 0;
       }
     }
+    this.puentes = puentes.length;
     this.quitaMigas();
     this.pinta(fbm, ruido);
     for (const e of this.enormes) {
+      e.w = Math.round(e.w * escala); e.h = Math.round(e.h * escala); [e.x, e.y] = [e.x * escala, (e.y - AGUA_BASE) * escala + AGUA_Y];
       const cv = document.createElement('canvas'); cv.width = e.w; cv.height = e.h;
       const cg = cv.getContext('2d'); cg.imageSmoothingEnabled = false;
       if (e.espejo) { cg.translate(e.w, 0); cg.scale(-1, 1); }
@@ -257,19 +365,27 @@ const Terreno = {
       // en grande con píxeles nítidos
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const cg = c.getContext('2d'); cg.imageSmoothingEnabled = false; cg.drawImage(im, 0, 0, w, h);
-      let x = 0, y = 0, ok = false;
+      let x = 0, y = 0, ok = false, ang = 0;
       for (let intento = 0; intento < 30 && !ok; intento++) {
         x = 200 + R() * (MW - 400);
         if (usados.some(u => Math.abs(u - x) < 200)) continue;
         const suelo = this.sueloBajo(x, 0);
         if (deco && suelo >= AGUA_Y - 20) continue;   // los decorados siempre de pie en el suelo
-        if (!deco && (R() < 0.3 || suelo >= AGUA_Y - 20)) { y = 260 + R() * 380; ok = !this.solido(x, y) && this.sueloBajo(x, y) - y > h; }
-        else if (deco) { y = suelo - h / 2 + h * 0.06 + 4; ok = true; }   // de pie, con la base un poco hundida
-        else { y = suelo - h * (0.3 + R() * 0.15); ok = true; }
+        if (deco) { y = suelo - h / 2 + h * 0.06 + 4; ok = true; continue; }   // de pie, con la base un poco hundida
+        // lo demás, medio enterrado en cualquier borde (arriba, en una pared o colgando de un saliente) y torcido
+        const y0 = 150 + R() * (AGUA_Y - 260);
+        let yy = y0; while (yy < AGUA_Y - 40 && !this.solido(x, yy)) yy++;
+        if (yy >= AGUA_Y - 40) continue;
+        if (this.solido(x, y0)) { yy = y0; while (yy > 20 && this.solido(x, yy)) yy--; if (yy <= 20) continue; }   // empezó dentro: busca el borde hacia arriba
+        const [nx, ny] = this.normal(x, yy, 10), hunde = Math.max(w, h) * (0.18 + R() * 0.14);
+        // la normal apunta hacia fuera de la tierra: el centro va un poco hacia dentro, y el objeto sale hacia fuera, torcido
+        x -= nx * (Math.max(w, h) / 2 - hunde); y = yy - ny * (Math.max(w, h) / 2 - hunde);
+        ang = Math.atan2(ny, nx) + Math.PI / 2 + (R() - 0.5) * 0.9;
+        ok = true;
       }
       if (!ok) continue;
       usados.push(x);
-      this.pega(c, x, y, (R() - 0.5) * (deco ? 0.16 : 0.7));
+      this.pega(c, x, y, deco ? (R() - 0.5) * 0.16 : ang);
     }
   },
 
@@ -359,7 +475,15 @@ const Terreno = {
     const borde = C.borde.map(hex), cesped = C.cesped.map(hex), tex = this.textura(), T = 256;
     this.lienzo = document.createElement('canvas'); this.lienzo.width = MW; this.lienzo.height = MH;
     this.g = this.lienzo.getContext('2d');
-    const img = this.g.createImageData(MW, MH), d = img.data, m = this.mascara;
+    const img = this.g.createImageData(MW, MH), d = img.data, m = this.mascara, lad = this.ladrillo && this.ladrillo.length === MW * MH ? this.ladrillo : null;
+    // distancia (aproximada) al aire más cercano en cualquier dirección, hasta 30: para el contorno y el relieve
+    const dist = new Uint8Array(MW * MH);
+    for (let k = 0; k < MW * MH; k++) dist[k] = m[k] ? 30 : 0;
+    for (let y = 1; y < MH; y++) for (let x = 1; x < MW - 1; x++) { const k = y * MW + x; if (!dist[k]) continue; const v = Math.min(dist[k - 1], dist[k - MW], dist[k - MW - 1], dist[k - MW + 1]) + 1; if (v < dist[k]) dist[k] = v; }
+    for (let y = MH - 2; y >= 0; y--) for (let x = MW - 2; x >= 1; x--) { const k = y * MW + x; if (!dist[k]) continue; const v = Math.min(dist[k + 1], dist[k + MW], dist[k + MW + 1], dist[k + MW - 1]) + 1; if (v < dist[k]) dist[k] = v; }
+    // cuánta tierra queda por debajo hasta el aire (para sombrear la parte de abajo de los salientes)
+    const abajo = new Uint8Array(MW * MH);
+    for (let x = 0; x < MW; x++) { let n = 0; for (let y = MH - 1; y >= 0; y--) { const k = y * MW + x; n = m[k] ? Math.min(255, n + 1) : 0; abajo[k] = n; } }
     const prof = new Uint16Array(MW);   // cuánta tierra hay encima, columna a columna
     for (let y = 0; y < MH; y++) {
       for (let x = 0; x < MW; x++) {
@@ -367,6 +491,14 @@ const Terreno = {
         if (!m[k]) { prof[x] = 0; continue; }
         const p = ++prof[x];
         let c;
+        if (lad && lad[k]) {   // ladrillos: hileras de 8 con juntas claras, cada ladrillo con su tono
+          const fila = Math.floor(y / 8), col = Math.floor((x + (fila % 2) * 9) / 18), junta = y % 8 === 0 || (x + (fila % 2) * 9) % 18 === 0;
+          const tono = 0.82 + ((fila * 7 + col * 13) % 5) * 0.06, dd = dist[k];
+          c = junta ? [196, 182, 160] : [158 * tono, 72 * tono, 48 * tono];
+          if (dd <= 1) c = c.map(v => v * 0.4); else if (dd <= 3) c = c.map(v => v * 0.8);
+          const i = k * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+          continue;
+        }
         const capa = 13 + ruido(x / 14 + 7, 3.3) * 8;
         if (p <= 3) c = borde[p <= 1 ? 0 : 1];
         else if (p <= capa) {
@@ -375,13 +507,17 @@ const Terreno = {
           if (p > capa - 2) c = c.map(v => v * 0.7);          // la línea donde empieza la tierra
           if (this.esc.losas && (x % 22 === 0 || p === 9)) c = c.map(v => v * 0.75);
         } else {
-          const t = ((y % T) * T + (x % T)) * 4;
+          const t = ((y % T) * T + (x % T)) * 4, dd = dist[k];
           const os = clamp(1 - (y - 600) / 1600, 0.68, 1);   // más oscuro cuanto más abajo (sin bandas bajo las cuevas)
-          c = [tex[t] * os, tex[t + 1] * os, tex[t + 2] * os];
+          // relieve: más oscuro junto al borde y aún más en la cara de abajo de los salientes
+          let sh = os * (1 - 0.38 * Math.max(0, 1 - (dd - 2) / 14));
+          if (abajo[k] <= 16 && y < AGUA_Y) sh *= 0.62 + 0.38 * (abajo[k] / 16);
+          c = [tex[t] * sh, tex[t + 1] * sh, tex[t + 2] * sh];
+          if (dd <= 3 && p > capa) {   // contorno en todos los bordes: raya oscura por fuera y una línea clara del color del borde
+            if (dd === 1) c = c.map(v => v * 0.35);
+            else { const b = borde[1], f = abajo[k] <= 3 ? 0.35 : 0.7; c = c.map((v, i) => lerp(v, b[i] * (abajo[k] <= 3 ? 0.7 : 1), f)); }
+          }
         }
-        // los bordes de abajo y de los lados, más oscuros
-        if (y + 2 < MH && !m[k + 2 * MW]) c = c.map(v => v * 0.55);
-        else if (x > 1 && x < MW - 2 && (!m[k - 2] || !m[k + 2]) && p > 3) c = c.map(v => v * 0.72);
         const i = k * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
       }
     }

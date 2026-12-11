@@ -74,7 +74,10 @@ const Altavoz = { activo: false, despues: null, player: null, listo: false, carg
     const sc = document.createElement('script'); sc.src = 'https://www.youtube.com/iframe_api'; sc.async = true; document.head.appendChild(sc);
   };
   A.empieza = function () {
-    this.activo = true; this.despues = Musica.actual; Musica.para(); caja().style.display = 'block';
+    this.activo = true; this.despues = Musica.actual; Musica.para(); const k = caja();
+    // en el móvil, por debajo de la fila de botones de arriba (pausa, zoom...) y a la izquierda de DISPARA y ARMAS
+    if (Entrada.control === 'tactil') { k.style.top = 'calc(1.5vh + 52px)'; k.style.right = 'calc(3vw + min(40vh, 220px) + 12px)'; } else { k.style.top = '10px'; k.style.right = '10px'; }
+    k.style.display = 'block';
     if (this.listo) otra(); else if (window.YT && YT.Player) crea(); else carga();
   };
   A.acaba = function () {

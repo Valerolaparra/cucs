@@ -25,13 +25,11 @@ ARMA.planta.desc = 'LA PLANTAS DELANTE DE TI Y CRECE CADA TURNO. MUERDE A TODO E
       return r;
     };
   };
-  // si no se ha podido poner, se devuelve la munición que ha gastado
-  const devuelve = (c, id) => { const a = ARMA[id]; if (a.especial) return; if (c.eq.municion[id] !== Infinity) c.eq.municion[id] = (c.eq.municion[id] || 0) + 1; };
   pon('amplificador'); pon('planta');
 }
 
 // ---- el cerdito cupido
-const CUPIDO_V = 2.4, CUPIDO_GIRO = 0.055, CUPIDO_TIEMPO = 600, FLECHA_R = 210, FLECHA_DAÑO = 100;
+const CUPIDO_V = 6.6, CUPIDO_R = 100, CUPIDO_DAÑO = 45, CUPIDO_GIRO = 0.08, CUPIDO_TIEMPO = 600, FLECHA_R = 210, FLECHA_DAÑO = 100;
 {
   const a = { id: 'cupido', nombre: 'CERDITO CUPIDO', tipo: 'usa', municion: 0, super: true, desc: 'SALE VOLANDO Y NO PARA: TÚ SOLO LO GIRAS. MANTÉN DISPARAR PARA TENSAR EL ARCO Y SUÉLTALO: LA FLECHA ES COMO UN MASCLET DE 20 PAVOS.' };
   ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG.cupido = { t: 30 };
@@ -61,8 +59,17 @@ Object.assign(OBJETOS, {
       o.ang = Math.atan2(Math.sin(o.ang + giro * CUPIDO_GIRO), Math.cos(o.ang + giro * CUPIDO_GIRO));
       const quiere = Entrada.tiene('arr') ? -Math.PI / 2 : Entrada.tiene('aba') ? Math.PI / 2 : null;
       if (quiere !== null && !giro) { const d = Math.atan2(Math.sin(quiere - o.ang), Math.cos(quiere - o.ang)); o.ang += clamp(d, -CUPIDO_GIRO, CUPIDO_GIRO); }
-      // siempre hacia delante; si choca con algo rebota
+      // siempre hacia delante; si toca el suelo, el agua o a alguien, explota (menos que la flecha)
       let vx = Math.cos(o.ang) * CUPIDO_V, vy = Math.sin(o.ang) * CUPIDO_V;
+      const nx = o.x + vx, ny = o.y + vy;
+      const toca = Terreno.chocaCirculo(nx, ny, 9) || ny > AGUA_Y - 8 ||
+        J.cucs.some(c => vivo(c) && !c.invisible && (c !== o.cuc || o.t > 40) && Math.abs(c.x - nx) < 14 && ny > c.y - ALTO_CUC - 8 && ny < c.y + 4);
+      if (toca && o.t > 10) {
+        explota(nx, ny, CUPIDO_R, CUPIDO_DAÑO, { texto: '¡OINK BUM!' });
+        for (let i = 0; i < 16; i++) { const a = rnd(0, 6.28), v = rnd(1, 4); particula({ tipo: 'corazon', x: nx, y: ny, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, r: rnd(2.5, 4.5), vida: rnd(40, 70), col: pick(['#ff6fb5', '#ff3a7a', '#ffb0d8']) }); }
+        o.muerto = true; o.control = false; o.camara = false; o.activo = false; return;
+      }
+      // en los bordes del mapa y arriba del todo rebota
       const choca = (x, y) => Terreno.chocaCirculo(x, y, 9) || x < 12 || x > MW - 12 || y < 20 || y > AGUA_Y - 12;
       if (choca(o.x + vx, o.y + vy)) {
         if (choca(o.x + vx, o.y)) vx = -vx;
