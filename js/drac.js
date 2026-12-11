@@ -234,10 +234,10 @@ function bolasEnMarcador() {
 // ---------------------------------------------------------------------
 //  El drac: un dragón oriental gigante dibujado a mano, delante de todo
 // ---------------------------------------------------------------------
-// si en la copia de casa existe img/drac.png se usa esa imagen como dragón (no se publica)
+// si existe img/drac.png se usa esa imagen como dragón
 const DRAC_IMG = new Image();
 DRAC_IMG.onerror = () => { DRAC_IMG.falla = true; };
-DRAC_IMG.src = 'img/drac.png';
+DRAC_IMG.src = 'img/drac.png' + (typeof VERSION !== 'undefined' ? '?v=' + VERSION : '');   // con la versión, para que el navegador no use una copia vieja
 
 function dibujaDrac(a, t) {
   if (a <= 0) return;
