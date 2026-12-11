@@ -11,12 +11,12 @@
 // =====================================================================
 const BOLAS_N = 7, BOLA_PROB = 0.3;
 const TRIANGLE_R = 700, TRIANGLE_FUERZA = 19, TRIANGLE_ABRE = 0.6;
-const SOL_FUNDIDO = 80 * 60;   // fotogramas que tarda en volver a verse bien
+const SOL_FUNDIDO = 75 * 60;   // fotogramas que tarda en volver a verse bien
 
 {
   const nuevas = [
     { id: 'triangle', nombre: "TRIANGLE D'ENERGIA MORTAL", tipo: 'accion', municion: 1, desc: 'MANOS EN TRIÁNGULO Y UNA ONDA BRUTAL QUE EMPUJA A TODOS LOS QUE TIENES DELANTE. COMO EL AMPLIFICADOR PERO MUCHO MÁS FUERTE.' },
-    { id: 'mosdelsol', nombre: 'MOS DEL SOL', tipo: 'accion', municion: 1, desc: 'UN FOGONAZO QUE DEJA LA PANTALLA EN BLANCO. PASA EL TURNO Y EL SIGUIENTE NO VE NADA: TARDA 80 SEGUNDOS EN DESPEJARSE.' },
+    { id: 'mosdelsol', nombre: 'MOS DEL SOL', tipo: 'accion', municion: 1, desc: 'UN FOGONAZO QUE DEJA LA PANTALLA EN BLANCO. PASA EL TURNO Y EL SIGUIENTE NO VE NADA: TARDA 75 SEGUNDOS EN DESPEJARSE.' },
   ];
   for (const a of nuevas) { ARMAS.push(a); ARMA[a.id] = a; }
   Object.assign(SPEC_IMG, { triangle: { t: 26 }, mosdelsol: { t: 26 } });
@@ -252,7 +252,7 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 // ---------------------------------------------------------------------
-//  Mos del sol: blanco hasta que acaba el turno de quien lo usa, y luego se despeja en 80 segundos
+//  Mos del sol: blanco hasta que acaba el turno de quien lo usa, y luego se despeja en 75 segundos
 // ---------------------------------------------------------------------
 function pasoSol() {
   const s = J.sol;
