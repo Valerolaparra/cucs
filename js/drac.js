@@ -232,52 +232,149 @@ function bolasEnMarcador() {
 }
 
 // ---------------------------------------------------------------------
-//  El drac: un dragón serpiente gigante dibujado a mano (en pantalla, detrás del terreno)
+//  El drac: un dragón oriental gigante dibujado a mano, delante de todo
 // ---------------------------------------------------------------------
+// si en la copia de casa existe img/drac.png se usa esa imagen como dragón (no se publica)
+const DRAC_IMG = new Image();
+DRAC_IMG.onerror = () => { DRAC_IMG.falla = true; };
+DRAC_IMG.src = 'img/drac.png';
+
 function dibujaDrac(a, t) {
   if (a <= 0) return;
-  const baja = (1 - a) * PH * 1.1;
-  const punto = s => [PW * (-0.08 + 0.72 * s) + Math.sin(s * 8.5 + t * 0.02) * PW * 0.09,
-    PH * (1.15 - 0.92 * s) + Math.cos(s * 6.3 + t * 0.017) * PH * 0.13 + baja];
-  const radio = s => PH * (0.018 + 0.038 * Math.sin(Math.min(1, s * 1.25) * Math.PI / 2));
-  const N = 90;
-  // el cuerpo, de la cola a la cabeza
-  for (let i = 0; i <= N; i++) {
-    const s = i / N, [x, y] = punto(s), r = radio(s);
-    g.fillStyle = '#0d2a10'; g.beginPath(); g.arc(x, y, r + 3, 0, 7); g.fill();
+  if (!DRAC_IMG.falla && DRAC_IMG.complete && DRAC_IMG.naturalWidth > 0) {
+    const e = Math.min(PW * 0.92 / DRAC_IMG.naturalWidth, PH * 0.8 / DRAC_IMG.naturalHeight);
+    const w = DRAC_IMG.naturalWidth * e, h = DRAC_IMG.naturalHeight * e;
+    const y = PH * 0.12 + (1 - a) * PH * 1.1 + Math.sin(t * 0.03) * PH * 0.015;
+    g.save(); g.globalAlpha = Math.min(1, a * 1.5);
+    g.drawImage(DRAC_IMG, (PW - w) / 2, y, w, h);
+    g.restore();
+    return;
   }
+  // el drac de Cucs: un dragón oriental azul zafiro con tripa dorada, aletas de fuego y una perla
+  // mágica delante de la boca. Se enrosca por todo el cielo.
+  const baja = (1 - a) * PH * 1.1;
+  const punto = s => {
+    const th = -Math.PI / 2 + 0.35 + s * Math.PI * 2 * 0.82 + Math.sin(t * 0.015 + s * 5) * 0.04;
+    const rl = Math.min(PW, PH) * 0.17 * Math.sin(Math.PI * Math.min(1, s * 1.2)), fi = s * Math.PI * 2 * 3 + t * 0.012;
+    return [PW * 0.5 + PW * 0.33 * Math.cos(th) + rl * Math.cos(fi),
+      PH * 0.56 + PH * 0.27 * Math.sin(th) + rl * Math.sin(fi) + baja];
+  };
+  const radio = s => Math.min(PH, PW * 0.8) * (0.006 + 0.036 * Math.pow(1 - s, 0.65)) * (s < 0.05 ? 0.8 + s * 4 : 1);
+  const N = 170, P = [];
   for (let i = 0; i <= N; i++) {
-    const s = i / N, [x, y] = punto(s), r = radio(s);
-    g.fillStyle = i % 4 < 2 ? '#2f8f3a' : '#3aa444'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-    g.fillStyle = 'rgba(240,220,120,.85)'; g.beginPath(); g.arc(x + r * 0.25, y + r * 0.35, r * 0.5, 0, 7); g.fill();   // la tripa
-    if (i % 6 === 0 && i < N - 4) {   // las crestas del lomo
-      const [x2, y2] = punto(Math.min(1, s + 0.01)), ang = Math.atan2(y2 - y, x2 - x) - Math.PI / 2;
-      g.fillStyle = '#b8402a'; g.beginPath(); g.moveTo(x + Math.cos(ang) * r * 0.6, y + Math.sin(ang) * r * 0.6);
-      g.lineTo(x + Math.cos(ang - 0.25) * r * 1.9, y + Math.sin(ang - 0.25) * r * 1.9); g.lineTo(x + Math.cos(ang + 0.5) * r * 0.9, y + Math.sin(ang + 0.5) * r * 0.9); g.fill();
+    const s = i / N, [x, y] = punto(s), [x2, y2] = punto(Math.min(1, s + 0.004)), [x1, y1] = punto(Math.max(0, s - 0.004));
+    const d = Math.atan2(y2 - y1, x2 - x1);
+    P.push({ s, x, y, r: radio(s), nx: Math.cos(d + Math.PI / 2), ny: Math.sin(d + Math.PI / 2), d });
+  }
+  const OSC = '#081430', AZ1 = '#1c58a8', AZ2 = '#2a6fc4', BRI = '#5aa0ea', ORO = '#f2c23a', ORO2 = '#c48a14';
+  // una aleta de fuego hacia fuera del lomo
+  const aleta = (p, k) => {
+    const ox = -p.nx, oy = -p.ny, l = p.r * (1.3 + 0.3 * Math.sin(t / 6 + p.s * 40)) * k;
+    const bx = p.x + ox * p.r * 0.7, by = p.y + oy * p.r * 0.7, tx = Math.cos(p.d), ty = Math.sin(p.d);
+    for (const [c, f] of [['#c8321a', 1], ['#ff7a1a', 0.75], ['#ffd040', 0.45]]) {
+      g.fillStyle = c; g.beginPath();
+      g.moveTo(bx - tx * p.r * 0.5 * f, by - ty * p.r * 0.5 * f);
+      g.quadraticCurveTo(bx + ox * l * 0.6 * f - tx * p.r * 0.2, by + oy * l * 0.6 * f - ty * p.r * 0.2, bx + ox * l * f + tx * p.r * 0.6, by + oy * l * f + ty * p.r * 0.6);
+      g.lineTo(bx + tx * p.r * 0.5 * f, by + ty * p.r * 0.5 * f); g.fill();
+    }
+  };
+  // una pata con tres garras doradas
+  const pata = p => {
+    const l = p.r * 2.2, ex = p.x + p.nx * l + Math.cos(p.d) * p.r * 0.8, ey = p.y + p.ny * l + Math.sin(p.d) * p.r * 0.8;
+    g.strokeStyle = OSC; g.lineCap = 'round'; g.lineWidth = p.r * 0.75 + 4; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(ex, ey); g.stroke();
+    g.strokeStyle = AZ2; g.lineWidth = p.r * 0.75; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(ex, ey); g.stroke();
+    for (let k = -1; k <= 1; k++) {
+      const an = Math.atan2(ey - p.y, ex - p.x) + k * 0.55, gx = ex + Math.cos(an) * p.r * 0.75, gy = ey + Math.sin(an) * p.r * 0.75;
+      g.strokeStyle = ORO; g.lineWidth = p.r * 0.2; g.beginPath(); g.moveTo(ex, ey); g.quadraticCurveTo(gx, gy, gx + Math.cos(an + 1.2) * p.r * 0.3, gy + Math.sin(an + 1.2) * p.r * 0.3); g.stroke();
+    }
+  };
+  const PATAS = [0.17, 0.27, 0.52, 0.62];
+  // de la cola a la cabeza, a trozos: así donde el cuerpo se cruza consigo mismo se ve el borde
+  for (let i0 = N; i0 >= 0; i0 -= 14) {
+    const tramo = P.slice(Math.max(0, i0 - 14), i0 + 1).reverse();
+    for (const p of tramo) if (PATAS.some(q => Math.abs(q - p.s) < 0.5 / N)) pata(p);
+    for (const p of tramo) if (Math.round(p.s * N) % 4 === 0 && p.s > 0.04 && p.s < 0.97) aleta(p, 1);
+    for (const p of tramo) { g.fillStyle = OSC; g.beginPath(); g.arc(p.x, p.y, p.r + 3, 0, 7); g.fill(); }
+    for (const p of tramo) {
+      const i = Math.round(p.s * N);
+      g.fillStyle = AZ1; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill();
+      g.fillStyle = AZ2; g.beginPath(); g.arc(p.x - p.nx * p.r * 0.25, p.y - p.ny * p.r * 0.25, p.r * 0.62, 0, 7); g.fill();
+      g.fillStyle = BRI; g.beginPath(); g.arc(p.x - p.nx * p.r * 0.45, p.y - p.ny * p.r * 0.45, p.r * 0.22, 0, 7); g.fill();   // el brillo del lomo
+      g.fillStyle = ORO; g.beginPath(); g.arc(p.x + p.nx * p.r * 0.5, p.y + p.ny * p.r * 0.5, p.r * 0.48, 0, 7); g.fill();   // la tripa dorada
+    }
+    for (const p of tramo) {
+      const i = Math.round(p.s * N);
+      if (i % 3 === 0) {   // las placas de la tripa
+        g.strokeStyle = ORO2; g.lineWidth = Math.max(1, p.r * 0.08);
+        g.beginPath(); g.moveTo(p.x + p.nx * p.r * 0.1, p.y + p.ny * p.r * 0.1); g.lineTo(p.x + p.nx * p.r * 0.95, p.y + p.ny * p.r * 0.95); g.stroke();
+      }
+      if (i % 3 === 1) {   // escamas del lomo
+        g.strokeStyle = 'rgba(8,20,48,.45)'; g.lineWidth = Math.max(1, p.r * 0.07);
+        g.beginPath(); g.arc(p.x - p.nx * p.r * 0.1, p.y - p.ny * p.r * 0.1, p.r * 0.55, p.d + Math.PI * 0.9, p.d + Math.PI * 1.6); g.stroke();
+      }
     }
   }
-  // la cabeza
-  const [hx, hy] = punto(1), [px, py] = punto(0.97), ang = Math.atan2(hy - py, hx - px), R = radio(1) * 1.7;
-  g.save(); g.translate(hx, hy); g.rotate(ang * 0.35);
-  // cuernos
-  g.strokeStyle = '#e8d8a0'; g.lineWidth = R * 0.18; g.lineCap = 'round';
-  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-R * 0.3, -R * 0.5); g.quadraticCurveTo(-R * 1.1, -R * (1.2 + 0.2 * s), -R * 1.6, -R * (0.7 + 0.5 * s)); g.stroke(); }
-  // melena
-  for (let i = 0; i < 7; i++) { const aa = Math.PI * (0.55 + i * 0.13); elipse(Math.cos(aa) * R * 0.9 - R * 0.3, Math.sin(aa) * R * 0.7, R * 0.4, R * 0.18, '#b8402a', aa); }
-  // cráneo y morro
-  elipse(0, 0, R * 1.05, R * 0.8, '#0d2a10'); elipse(0, 0, R, R * 0.75, '#3aa444');
-  elipse(R * 0.95, R * 0.12, R * 0.75, R * 0.42, '#0d2a10'); elipse(R * 0.95, R * 0.1, R * 0.7, R * 0.38, '#3aa444');
-  elipse(R * 0.9, R * 0.42, R * 0.6, R * 0.16, '#24702e');   // la mandíbula
-  for (let i = 0; i < 4; i++) { g.fillStyle = '#fffbe8'; g.beginPath(); const tx = R * (0.5 + i * 0.25); g.moveTo(tx, R * 0.3); g.lineTo(tx + R * 0.06, R * 0.45); g.lineTo(tx + R * 0.12, R * 0.3); g.fill(); }
-  elipse(R * 1.55, R * 0.02, R * 0.08, R * 0.06, '#0d2a10');   // la nariz
-  // ojos rojos que brillan
-  const brillo = 0.6 + 0.4 * Math.sin(t / 7);
-  elipse(R * 0.35, -R * 0.28, R * 0.32, R * 0.2, `rgba(255,40,20,${0.35 * brillo})`);
-  elipse(R * 0.35, -R * 0.28, R * 0.2, R * 0.11, '#ff2a14'); elipse(R * 0.4, -R * 0.3, R * 0.07, R * 0.07, '#ffffff');
-  // bigotes largos que se mueven
-  g.strokeStyle = '#e8d8a0'; g.lineWidth = R * 0.07;
-  for (const s of [0, 1]) { g.beginPath(); g.moveTo(R * 1.4, R * 0.15); g.bezierCurveTo(R * 2.2, R * (0.4 + s * 0.4) + Math.sin(t / 15 + s) * R * 0.3, R * 2.6, -R * (0.2 - s * 0.9), R * 3.2, R * (0.3 + s * 0.6) + Math.sin(t / 11 + s) * R * 0.4); g.stroke(); }
+  // la punta de la cola: un penacho de fuego
+  const C = P[N], C2 = P[N - 3];
+  for (const [c, f] of [['#c8321a', 1], ['#ff7a1a', 0.7], ['#ffd040', 0.4]])
+    for (let k = -1; k <= 1; k++) elipse(C.x + Math.cos(C2.d + k * 0.5) * PH * 0.03 * f, C.y + Math.sin(C2.d + k * 0.5) * PH * 0.03 * f, PH * 0.035 * f, PH * 0.012 * f, c, C2.d + k * 0.5 + Math.sin(t / 5 + k) * 0.2);
+  // la cabeza, de perfil, mirando hacia donde va el cuello
+  const H = P[0], R = Math.min(PH * 0.085, PW * 0.065), mira = Math.cos(H.d) < 0 ? 1 : -1;   // el cuerpo sale hacia d, la cabeza mira al lado contrario
+  const ang = H.d + Math.PI, boca = 0.35 + 0.1 * Math.sin(t / 20);
+  // un halo de luz detrás
+  const hal = g.createRadialGradient(H.x, H.y, R * 0.3, H.x, H.y, R * 4);
+  hal.addColorStop(0, 'rgba(120,190,255,.35)'); hal.addColorStop(1, 'rgba(120,190,255,0)');
+  g.fillStyle = hal; g.fillRect(H.x - R * 4, H.y - R * 4, R * 8, R * 8);
+  g.save(); g.translate(H.x, H.y); g.rotate(ang); if (mira < 0) g.scale(1, -1);
+  // melena de fuego dorado detrás de la cabeza
+  for (let i = 0; i < 9; i++) {
+    const aa = Math.PI * (0.55 + i * 0.11) + Math.sin(t / 9 + i) * 0.08;
+    elipse(Math.cos(aa) * R * 0.95 - R * 0.2, Math.sin(aa) * R * 0.85, R * 0.75, R * 0.2, i % 2 ? '#ff7a1a' : ORO, aa);
+  }
+  // cuernos de marfil lisos con anillos, curvados hacia atrás
+  for (const k of [0, 1]) {
+    const y0 = -R * (0.55 + k * 0.08), x0 = -R * (0.05 + k * 0.25);
+    g.strokeStyle = OSC; g.lineCap = 'round'; g.lineWidth = R * 0.3;
+    g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 - R * 0.9, y0 - R * 0.9, x0 - R * 1.9, y0 - R * (0.55 - k * 0.3)); g.stroke();
+    g.strokeStyle = k ? '#d9ccb0' : '#f4ead2'; g.lineWidth = R * 0.21; g.stroke();
+  }
+  // mandíbula de abajo, abierta
+  g.save(); g.translate(R * 0.35, R * 0.25); g.rotate(boca);
+  elipse(R * 0.75, 0, R * 0.95, R * 0.25, OSC); elipse(R * 0.75, 0, R * 0.9, R * 0.2, AZ1);
+  elipse(R * 0.75, -R * 0.06, R * 0.75, R * 0.1, '#7a1020');
+  g.fillStyle = '#fffbe8';
+  for (let i = 0; i < 4; i++) { const tx = R * (0.25 + i * 0.32); g.beginPath(); g.moveTo(tx, -R * 0.08); g.lineTo(tx + R * 0.07, -R * 0.3); g.lineTo(tx + R * 0.14, -R * 0.08); g.fill(); }
+  for (let i = 0; i < 4; i++) elipse(R * (0.2 + i * 0.25), R * 0.28, R * 0.18, R * 0.06, i % 2 ? ORO : '#ff7a1a', 0.5);   // barbas de fuego
   g.restore();
+  // cráneo y morro de arriba
+  elipse(0, 0, R * 0.95, R * 0.75, OSC); elipse(0, 0, R * 0.9, R * 0.7, AZ2);
+  g.save(); g.rotate(-boca * 0.35);
+  elipse(R * 1.05, R * 0.08, R * 0.95, R * 0.33, OSC); elipse(R * 1.05, R * 0.06, R * 0.9, R * 0.28, AZ2);
+  elipse(R * 1.05, -R * 0.08, R * 0.7, R * 0.1, BRI);
+  g.fillStyle = '#fffbe8';
+  for (let i = 0; i < 4; i++) { const tx = R * (0.55 + i * 0.3); g.beginPath(); g.moveTo(tx, R * 0.28); g.lineTo(tx + R * 0.07, R * 0.5); g.lineTo(tx + R * 0.14, R * 0.28); g.fill(); }
+  elipse(R * 1.85, -R * 0.08, R * 0.15, R * 0.12, ORO); elipse(R * 1.88, -R * 0.09, R * 0.05, R * 0.05, OSC);   // la nariz enroscada
+  // bigotes largos de oro que ondean
+  g.strokeStyle = ORO; g.lineWidth = R * 0.06; g.lineCap = 'round';
+  for (const k of [0, 1]) {
+    g.beginPath(); g.moveTo(R * 1.8, R * 0.05);
+    g.bezierCurveTo(R * (2.6 + k * 0.3), R * (0.3 + k * 0.2), R * (1.4 + Math.sin(t / 13 + k) * 0.3), R * (1.2 + k * 0.3), R * (0.2 - k * 0.6), R * (1.8 + k * 0.5) + Math.sin(t / 9 + k) * R * 0.4);
+    g.stroke();
+  }
+  g.restore();
+  // ceja dorada y ojo ámbar con la pupila de rendija
+  g.fillStyle = ORO; g.beginPath(); g.moveTo(-R * 0.1, -R * 0.42); g.quadraticCurveTo(R * 0.4, -R * 0.75, R * 0.85, -R * 0.35); g.quadraticCurveTo(R * 0.4, -R * 0.5, -R * 0.1, -R * 0.42); g.fill();
+  const brillo = 0.6 + 0.4 * Math.sin(t / 7);
+  elipse(R * 0.42, -R * 0.22, R * 0.34, R * 0.22, `rgba(255,190,40,${0.4 * brillo})`);
+  elipse(R * 0.42, -R * 0.22, R * 0.22, R * 0.14, OSC); elipse(R * 0.42, -R * 0.22, R * 0.19, R * 0.11, '#ffb020');
+  elipse(R * 0.44, -R * 0.22, R * 0.04, R * 0.1, OSC); elipse(R * 0.36, -R * 0.27, R * 0.04, R * 0.035, '#ffffff');
+  g.restore();
+  // la perla mágica que el dragón persigue, flotando delante de la boca
+  const px = H.x + Math.cos(ang) * R * 3.2 + Math.sin(t / 25) * R * 0.3, py = H.y + Math.sin(ang) * R * 3.2 + R * 0.4 + Math.cos(t / 19) * R * 0.3;
+  const per = g.createRadialGradient(px, py, 0, px, py, R * 1.1);
+  per.addColorStop(0, 'rgba(255,240,200,.9)'); per.addColorStop(0.35, 'rgba(255,150,60,.45)'); per.addColorStop(1, 'rgba(255,90,30,0)');
+  g.fillStyle = per; g.beginPath(); g.arc(px, py, R * 1.1, 0, 7); g.fill();
+  elipse(px, py, R * 0.32, R * 0.32, '#fff4e0'); elipse(px - R * 0.1, py - R * 0.1, R * 0.1, R * 0.1, '#ffffff');
 }
 
 // la lista para elegir: todas las armas que existen (menos pasar, rendirse y las prohibidas en la familiar)
