@@ -132,6 +132,40 @@ addEventListener('keydown', e => {
   if (codigoDrac === 'SHENRON' && J.pantalla === 'partida' && !J.deseo && J.actual) { codigoDrac = ''; invocaDrac(J.actual.eq); }
 });
 
+// LA SÉPTIMA BOLA: cuando ya no queda ninguna bola libre y las 7 están repartidas entre los equipos,
+// el personaje que toque a uno de otro equipo le roba todas sus bolas. Si así junta las 7, sale el drac.
+const vivoBola = c => c.vida > 0 && c.estado !== 'muerto' && c.estado !== 'ahogado' && !c.invisible;
+function pasoRobo() {
+  if (J.pantalla !== 'partida' || !J.equipos || !J.cucs) return;
+  // las bolas de un equipo que ya no tiene a nadie vivo vuelven al mundo
+  for (const e of J.equipos) if (e.bolas && e.bolas.length && !J.cucs.some(c => c.eq === e && vivoBola(c))) {
+    e.bolas = []; aviso(`LAS BOLAS DE LOS ${e.nombre} VUELVEN A ESPARCIRSE`);
+  }
+  const repartidas = bolasLibres().length === 0 && !J.obj.some(o => o.tipo === 'caja' && o.clase === 'bola' && !o.muerto)
+    && !J.equipos.some(e => (e.bolas || []).length >= BOLAS_N);
+  if (!repartidas) { J.bolasRepartidas = false; return; }
+  if (!J.bolasRepartidas) {
+    J.bolasRepartidas = true;
+    titulo && titulo('¡LA SÉPTIMA BOLA!', DEGRADADO.oro, 2, 100);
+    aviso('TOCA A UN ENEMIGO PARA ROBARLE SUS BOLAS DEL DRAC');
+  }
+  const vivos = J.cucs.filter(vivoBola);
+  for (const a of vivos) for (const b of vivos) {
+    if (a === b || a.eq === b.eq || !(b.eq.bolas || []).length) continue;
+    if (Math.abs(a.x - b.x) > 26 || Math.abs(a.y - b.y) > ALTO_CUC * 0.8) continue;
+    // roba el que está jugando, y si no, el que se mueve más deprisa
+    const va = Math.hypot(a.vx || 0, a.vy || 0), vb = Math.hypot(b.vx || 0, b.vy || 0);
+    if (b === J.actual || (a !== J.actual && vb > va)) continue;
+    const n = b.eq.bolas.length;
+    a.eq.bolas = [...new Set([...(a.eq.bolas || []), ...b.eq.bolas])]; b.eq.bolas = [];
+    rotulo(`¡${n} ${n === 1 ? 'BOLA ROBADA' : 'BOLAS ROBADAS'}!`, a.x, a.y - ALTO_CUC - 24, { col: '#ffb330', tam: 1.6, vida: 90 });
+    aviso(`LOS ${a.eq.nombre} ROBAN LAS BOLAS A LOS ${b.eq.nombre}`);
+    SONIDO.ok(); for (let i = 0; i < 20; i++) particula({ tipo: 'chispa', x: (a.x + b.x) / 2, y: a.y - 30, vx: rnd(-2.5, 2.5), vy: rnd(-3.5, -0.5), r: 1.6, vida: 40, col: pick(['#ffb330', '#fff2b0', '#d61a10']) });
+    if (a.eq.bolas.length >= BOLAS_N && !J.deseo) invocaDrac(a.eq);
+    return;
+  }
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   // coger una bola
   const recoge0 = recogeCaja;
@@ -169,7 +203,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const paso0 = pasoPartida;
   pasoPartida = function () {
     const d = J.deseo;
-    if (!d) { if (J.sol) pasoSol(); return paso0(); }
+    if (!d) { if (J.sol) pasoSol(); pasoRobo(); return paso0(); }
     d.t++;
     if (d.t === 1) { Musica.para && Musica.para(); tono(60, 40, 2.5, 'sawtooth', 0.12); J.temblor = 20; }
     if (d.t === 100) { tono(90, 140, 1.2, 'square', 0.1); }
