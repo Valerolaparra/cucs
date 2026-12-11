@@ -99,7 +99,7 @@ function hielo(x, y, n = 8) { for (let i = 0; i < n; i++) particula({ tipo: 'tie
 //  Las de tipo objetivo devuelven null si el sitio no vale.
 // ---------------------------------------------------------------------
 // La bola de la Força sale pequeña y llega gorda
-const FORCA_R = [6, 26];
+const FORCA_R = [12, 52];   // el doble de gorda (11-12-2026)
 const HUMO_TURNOS = 3;   // turnos que se queda el humo de la moto
 // La grúa solo suelta donde debajo hay suelo antes de llegar al agua (mirando el ancho del cuc)
 function sueltaSegura(x, y) {

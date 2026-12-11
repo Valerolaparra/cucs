@@ -263,7 +263,7 @@ function alfaSol() {
   const s = J.sol; if (!s) return 0;
   if (s.t0 === null) return 1;
   const f = (J.t - s.t0) / SOL_FUNDIDO;
-  return Math.max(0, 1 - f) ** 0.6;   // al principio se despeja muy poco a poco
+  return Math.max(0, 1 - Math.min(1, f) ** 6);   // casi blanco del todo mucho rato, y cuando empieza a despejarse baja deprisa
 }
 
 // ---------------------------------------------------------------------
@@ -524,7 +524,7 @@ window.addEventListener('DOMContentLoaded', () => {
 //  La sección BOLA DE DRAC en el menú de armas
 // ---------------------------------------------------------------------
 {
-  const DRAC = ['kinton', 'basto', 'kaito', 'kamehame', 'triangle', 'mosdelsol'].filter(id => ARMA[id]);
+  const DRAC = ['kinton', 'basto', 'kaito', 'kamehame', 'triangle', 'mosdelsol', 'forca'].filter(id => ARMA[id]);
   for (const gr of GRUPOS) gr.ids = gr.ids.filter(id => !DRAC.includes(id));
   GRUPOS.splice(GRUPOS.findIndex(gr => gr.nombre === 'SUPERDESTRUCTIVAS'), 0, { nombre: 'BOLA DE DRAC', ids: DRAC });
   Object.assign(DESTRUCCION, { triangle: 5, mosdelsol: 4, basto: 3.5 });

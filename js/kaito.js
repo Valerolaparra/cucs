@@ -33,7 +33,7 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 // la llama roja alrededor del personaje
-function llamaKaito(x, y, t, fuerza = 1) {
+function llamaKaito(x, y, t, fuerza = 1, giro = 0) {
   // un aro de fuego alrededor del cuerpo, con el centro libre para que se vea quién es
   enMundo(x, y, () => {
     g.save(); g.lineWidth = 7; g.strokeStyle = 'rgba(255,40,10,.35)';
@@ -43,13 +43,14 @@ function llamaKaito(x, y, t, fuerza = 1) {
       const cx = Math.cos(a) * 27 * p, cy = Math.sin(a) * 42 * p - 2;
       elipse(cx, cy, 5 * fuerza, 11 * fuerza, k % 3 ? 'rgba(235,30,10,.75)' : 'rgba(255,140,30,.75)', Math.atan2(cy, cx) + 1.57);
     }
-  });
+  }, giro);
 }
 
 Object.assign(ESP, {
   kaito(c) {
     const ang = c.dir > 0 ? -0.6 : Math.PI + 0.6;   // sale hacia delante y hacia arriba
     c.kaito = true; c.estado = 'vuela'; c.vx = c.vy = 0; c.cuerda = null; c.golpe = null; c.accion = null; c.rot = 0;
+    c.kaitoAng = ang;
     J.obj.push({ tipo: 'kaito', control: true, cuc: c, x: c.x, y: c.y - ALTO_CUC / 2, ang, t: 0, activo: true, camara: true });
     rotulo('¡ATAC DE KAITO!', c.x, c.y - ALTO_CUC - 30, { tam: 2, grad: DEGRADADO.fuego, vida: 70 });
     tono(150, 700, 0.4, 'sawtooth', 0.07); chasquido(0.4, 0.3, 900);
@@ -96,7 +97,7 @@ Object.assign(OBJETOS, {
         o.ang = Math.atan2(vy, vx);
       }
       if (!Terreno.chocaCirculo(o.x + vx, o.y + vy, 16)) { o.x += vx; o.y += vy; }
-      c.x = o.x; c.y = o.y + ALTO_CUC / 2; c.dir = Math.cos(o.ang) < 0 ? -1 : 1; c.estado = 'vuela';
+      c.x = o.x; c.y = o.y + ALTO_CUC / 2; c.dir = Math.cos(o.ang) < 0 ? -1 : 1; c.estado = 'vuela'; c.kaitoAng = o.ang;
       for (let i = 0; i < 2; i++) particula({ tipo: 'fuego', x: o.x - Math.cos(o.ang) * 18 + rnd(-6, 6), y: o.y - Math.sin(o.ang) * 18 + rnd(-8, 8), vx: -vx * 0.2 + rnd(-0.5, 0.5), vy: -vy * 0.2 + rnd(-0.6, 0.2), r: rnd(4, 8), vida: rnd(14, 24) });
       if (o.t % 8 === 0) tono(90, 130, 0.05, 'sawtooth', 0.025);
     },
@@ -113,7 +114,7 @@ Object.assign(OBJETOS, {
       o.muerto = true; o.control = false; o.camara = false; o.activo = false;
     },
     dibuja(o) {
-      llamaKaito(o.x, o.y + 4, o.t);
+      llamaKaito(o.x, o.y, o.t, 1, o.ang + Math.PI / 2);
       const [x, y] = aPantalla(o.x, o.y), z = Z();
       g.strokeStyle = 'rgba(255,80,40,.85)'; g.lineWidth = 1.5 * z; g.setLineDash([3 * z, 4 * z]);
       g.beginPath(); g.moveTo(x + Math.cos(o.ang) * 34 * z, y + Math.sin(o.ang) * 34 * z); g.lineTo(x + Math.cos(o.ang) * 74 * z, y + Math.sin(o.ang) * 74 * z); g.stroke(); g.setLineDash([]);

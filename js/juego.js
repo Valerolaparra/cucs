@@ -179,13 +179,15 @@ function dibujaCuc(c) {
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.translate(sx, sy);
   if (c.estado === 'volando' || c.voltereta) { const m = ALTO_CUC / 2 * Z(); g.translate(0, -m); g.rotate(c.rot); g.translate(0, m); }
+  // atac de Kaito: todo el cuerpo gira y vuela con la cabeza por delante, tumbado boca abajo
+  else if (c.kaito && c.kaitoAng !== undefined) { const m = ALTO_CUC / 2 * Z(); g.translate(0, -m); g.rotate(c.kaitoAng + Math.PI / 2); g.translate(0, m); }
   if (c.oculto) g.globalAlpha = clamp(1 - c.oculto, 0, 1);
   if (c.invisible) g.globalAlpha = 0.16 + 0.06 * Math.sin(J.t / 8);
   // chafado por la moto: aplastado contra el suelo y luego se recupera
   if (c.chafado > J.t) { const k = Math.min(1, (c.chafado - J.t) / 20); g.scale(1 + 0.4 * k, 1 - 0.7 * k); }
   g.scale(c.dir * z, z);
   if (J.gusano) { dibujaGusano(c, img, d, pose); g.restore(); return; }
-  if (c.estado === 'vuela') { g.save(); g.translate(-60, -150); g.scale(1 / S, 1 / S); dibujoArma('extintor'); g.restore(); }
+  if (c.estado === 'vuela' && !c.kaito) { g.save(); g.translate(-60, -150); g.scale(1 / S, 1 / S); dibujoArma('extintor'); g.restore(); }
   celda(img, d, pose);
   if (c.estado === 'cava' && !c.cavaDir) { g.save(); g.scale(1 / S, 1 / S); g.translate(13 + Math.sin(J.t * 2.3) * 0.8, -ALTO_CUC * 0.36 + (J.t % 3) * 1.2); pintaImg('martillo', 44); g.restore(); }
   if (c.estado === 'cava' && c.cavaDir) { g.save(); g.scale(1 / S, 1 / S); g.translate(10, -ALTO_CUC / 2); g.rotate(Math.atan2(c.cavaDir[1], Math.abs(c.cavaDir[0]) || 0.001)); g.translate(14 + Math.sin(J.t) * 1.2, 0); pintaImg('taladro', 30); g.restore(); }
