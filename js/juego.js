@@ -510,6 +510,7 @@ function municionInicial(a) {
   if (m === 3 || m === 4) return Infinity;   // una sola arma: al principio están todas, hasta que el primero elige
   if (m === 2) return a.especial || a.super ? 0 : a.municion === Infinity ? Infinity : Math.max(1, a.municion);   // a tope: cada uno su especial; las superdestructivas van saliendo
   if (m === 0) return BASICAS_PROGRESIVO.includes(a.id) ? a.municion : 0;
+  if (DRAC_RONDA[a.id]) return 0;   // las de bola de drac llegan más tarde, cada una en su ronda
   return nivelDe(a) === 'normal' && !esMedia(a) ? a.municion : 0;   // normal: al principio las flojitas; las demás y las superdestructivas salen más tarde
 }
 // Orden en que se desbloquean: primero las normales (de menos a más destructivas), luego las especiales,
@@ -521,6 +522,9 @@ function ordenDesbloqueo() {
 // En el modo normal todo eso llega por rondas (una ronda = un turno de cada equipo)
 // las superdestructivas no llegan por rondas: solo en las cajas, o cuando la partida ya lleva 15 minutos
 const ETAPAS_NORMAL = [{ ronda: 3, nivel: 'media' }, { ronda: 5, nivel: 'especial' }, { ronda: 9, nivel: 'fuerte' }, { minutos: 15, nivel: 'super' }];
+// en el modo normal las armas de la sección BOLA DE DRAC tardan más en salir: la ronda en que llega cada una
+// (la Força Universal es superdestructiva y sigue llegando con ellas)
+const DRAC_RONDA = { kinton: 3, basto: 3, mosdelsol: 6, triangle: 6, kaito: 12, kamehame: 12 };
 const MEDIA_DESDE = 4;   // en el modo normal, las normales que destrozan esto o más no están al principio del todo
 const esMedia = a => nivelDe(a) === 'normal' && (DESTRUCCION[a.id] ?? 0) >= MEDIA_DESDE;
 // En el modo a tope las superdestructivas salen de una en una, una cada ronda, de menos a más bestia
@@ -539,11 +543,16 @@ function etapasNormal() {
   const ronda = Math.floor(J.turnos / J.equipos.length);
   const minutos = (J.t - (J.inicioPartida ?? J.t)) / 3600 * (PARAMS.has('reloj') ? +PARAMS.get('reloj') : 1);
   const llega = e => e.minutos != null ? minutos >= e.minutos : ronda >= e.ronda;
+  // las de bola de drac, cada una cuando le toca
+  if (J.dracPartida !== J.inicioPartida) { J.dracPartida = J.inicioPartida; J.dracDado = new Set(); }
+  const llegan = Object.keys(DRAC_RONDA).filter(id => ARMA[id] && !J.dracDado.has(id) && ronda >= DRAC_RONDA[id]);
+  for (const id of llegan) { J.dracDado.add(id); const a = ARMA[id]; for (const e of J.equipos) e.municion[id] = Math.max(e.municion[id] || 0, a.municion > 0 ? a.municion : 1); J.nueva = { id, t: 150 }; }
+  if (llegan.length) { aviso(`¡BOLA DE DRAC: ${llegan.map(id => ARMA[id].nombre).join(' Y ')}!`); titulo('¡BOLA DE DRAC!', '#ff9f1c', 4, 90); }
   while (J.etapa < ETAPAS_NORMAL.length && llega(ETAPAS_NORMAL[J.etapa])) {
     const n = ETAPAS_NORMAL[J.etapa++].nivel;
     if (n === 'especial') { J.especialesListos = true; aviso('¡YA SE PUEDEN USAR LAS ESPECIALES!'); titulo('¡ESPECIALES!', '#ffd23f', 4, 90); continue; }
-    if (n === 'media') { for (const a of ARMAS) if (esMedia(a)) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1); aviso('¡LLEGAN MÁS ARMAS!'); titulo('¡MÁS ARMAS!', '#7ad0ff', 4, 90); continue; }
-    for (const a of ARMAS) if (nivelDe(a) === n) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1);
+    if (n === 'media') { for (const a of ARMAS) if (esMedia(a) && !DRAC_RONDA[a.id]) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1); aviso('¡LLEGAN MÁS ARMAS!'); titulo('¡MÁS ARMAS!', '#7ad0ff', 4, 90); continue; }
+    for (const a of ARMAS) if (nivelDe(a) === n && !DRAC_RONDA[a.id]) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1);
     aviso(n === 'fuerte' ? '¡LLEGAN LAS ARMAS MÁS BESTIAS!' : '¡SUPERDESTRUCTIVAS DESBLOQUEADAS!');
     titulo(n === 'fuerte' ? '¡MÁS DESTRUCCIÓN!' : '¡SUPERDESTRUCTIVAS!', n === 'fuerte' ? '#ff9f1c' : '#ff3a3a', 4, 100);
   }
