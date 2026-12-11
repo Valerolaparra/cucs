@@ -8,7 +8,7 @@
 //   · CHINCHETAS: cinco chinchetas que se dispersan y se quedan en el suelo sin que se vean.
 //     Quitan 5 al que le dan y 5 al que pisa una. Duran 10 turnos.
 // =====================================================================
-const KAITO_V = 5.2, KAITO_GIRO = 0.075, KAITO_TIEMPO = 360, KAITO_R = 74, KAITO_DAÑO = 75;   // la explosión, como la del masclet
+const KAITO_V = 5.2, KAITO_GIRO = 0.075, KAITO_TIEMPO = 720, KAITO_R = 74, KAITO_DAÑO = 75;   // la explosión, como la del masclet
 const KAME_V = 9, KAME_R = 15, KAME_DAÑO = 50;
 const CHINCHETA_DAÑO = 5, CHINCHETA_TURNOS = 10;
 {
@@ -88,6 +88,7 @@ Object.assign(OBJETOS, {
       const nx = o.x + vx, ny = o.y + vy;
       const toca = Terreno.chocaCirculo(nx, ny, 16) ||
         J.cucs.some(q => q !== c && vivo(q) && !q.invisible && Math.abs(q.x - nx) < 20 && ny > q.y - ALTO_CUC - 14 && ny < q.y + 14);
+      J.reloj = Math.max(0, KAITO_TIEMPO - o.t);   // el reloj de arriba cuenta lo que le queda de vuelo
       if ((toca && o.t > 12) || o.t >= KAITO_TIEMPO || (o.t > 12 && Entrada.pulsa('fuego'))) { OBJETOS.kaito.aterriza(o, nx, ny); return; }
       // bordes del mapa, arriba del todo y el agua: rebota
       const choca = (x, y) => x < 16 || x > MW - 16 || y < 24 || y > AGUA_Y - 30;
@@ -118,7 +119,7 @@ Object.assign(OBJETOS, {
       const [x, y] = aPantalla(o.x, o.y), z = Z();
       g.strokeStyle = 'rgba(255,80,40,.85)'; g.lineWidth = 1.5 * z; g.setLineDash([3 * z, 4 * z]);
       g.beginPath(); g.moveTo(x + Math.cos(o.ang) * 34 * z, y + Math.sin(o.ang) * 34 * z); g.lineTo(x + Math.cos(o.ang) * 74 * z, y + Math.sin(o.ang) * 74 * z); g.stroke(); g.setLineDash([]);
-      txt(String(Math.ceil((KAITO_TIEMPO - o.t) / 60)), x, y - 52 * z, { col: '#ffffff', alinea: 'centro' });
+      { const s = Math.ceil((KAITO_TIEMPO - o.t) / 60); txt(String(s), x, y + 56 * z, { tam: 2, col: s <= 3 && J.t % 30 < 15 ? '#ff5050' : '#ffe070', alinea: 'centro' }); }
     },
   },
   kamehame: {
