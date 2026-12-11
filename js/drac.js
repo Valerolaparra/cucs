@@ -118,6 +118,20 @@ function soltarBola() {
 // ---------------------------------------------------------------------
 //  Lo que se engancha al juego (juego.js se carga después de este archivo)
 // ---------------------------------------------------------------------
+function invocaDrac(eq) {
+  J.deseo = { eq, t: 0, sel: 0, elegido: null, fin: 0 }; J.aviso = null; J.rotulos = [];
+  titulo && titulo('¡LAS 7 BOLAS DEL DRAC!', DEGRADADO.oro, 2.5, 120);
+}
+
+// código para probar: escribir SHENRON con el teclado durante una partida invoca al drac para el equipo
+// que juega, sin juntar las bolas. En el móvil, abrir la página con ?shenron lo invoca en el primer turno.
+let codigoDrac = '';
+addEventListener('keydown', e => {
+  if (!e.key || e.key.length !== 1) return;
+  codigoDrac = (codigoDrac + e.key.toUpperCase()).slice(-7);
+  if (codigoDrac === 'SHENRON' && J.pantalla === 'partida' && !J.deseo && J.actual) { codigoDrac = ''; invocaDrac(J.actual.eq); }
+});
+
 window.addEventListener('DOMContentLoaded', () => {
   // coger una bola
   const recoge0 = recogeCaja;
@@ -129,7 +143,7 @@ window.addEventListener('DOMContentLoaded', () => {
     rotulo(`BOLA DE ${o.n} ${o.n === 1 ? 'ESTRELLA' : 'ESTRELLAS'}`, c.x, c.y - ALTO_CUC - 24, { col: '#ffb330', tam: 1.5, vida: 90 });
     aviso(`LOS ${eq.nombre} TIENEN ${eq.bolas.length} DE 7 BOLAS DEL DRAC`);
     SONIDO.ok(); for (let i = 0; i < 16; i++) particula({ tipo: 'chispa', x: o.x, y: o.y - 10, vx: rnd(-2, 2), vy: rnd(-3, -0.5), r: 1.6, vida: 34, col: pick(['#ffb330', '#fff2b0', '#d61a10']) });
-    if (eq.bolas.length >= BOLAS_N && !J.deseo) { J.deseo = { eq, t: 0, sel: 0, elegido: null, fin: 0 }; J.aviso = null; J.rotulos = []; titulo && titulo('¡LAS 7 BOLAS DEL DRAC!', DEGRADADO.oro, 2.5, 120); }
+    if (eq.bolas.length >= BOLAS_N && !J.deseo) invocaDrac(eq);
   };
 
   // cada turno nuevo: a veces cae una bola, y lo de UNA SOLA ARMA
@@ -147,6 +161,7 @@ window.addEventListener('DOMContentLoaded', () => {
       extra(5, ['taladro', 'perforadora'], 'TODOS TIENEN 2 TALADROS Y 2 PERFORADORAS');
       extra(10, ['extintor'], 'TODOS TIENEN 2 EXTINTORES');
     }
+    if (PARAMS.has('shenron') && !J.shenronHecho && J.actual) { J.shenronHecho = true; invocaDrac(J.actual.eq); return; }
     if ((J.turnos || 0) >= 2 && (Math.random() < BOLA_PROB || PARAMS.has('bolas'))) soltarBola();
   };
 
