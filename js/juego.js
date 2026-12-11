@@ -125,7 +125,7 @@ function manoDe(c) {
   return [sx + c.dir * Math.cos(a) * d.mano * S, sy + Math.sin(a) * d.mano * S];
 }
 const armaDe = c => ARMA[c.eq.arma];
-const apuntable = a => a.tipo === 'carga' || a.tipo === 'apunta' || (a.id === 'forca' && !!J.diana);
+const apuntable = a => a.tipo === 'carga' || a.tipo === 'apunta' || a.id === 'amplificador' || (a.id === 'forca' && !!J.diana);
 
 function poseDe(c) {
   if (J.pantalla === 'fin' && c.vida > 0) return Math.floor((J.t + c.fase) / 24) % 2 ? 'gana0' : 'gana1';
@@ -497,7 +497,7 @@ const BASICAS_PROGRESIVO = ['coet', 'trodebac', 'escopeta', 'punyo', 'patada', '
 function municionInicial(a) {
   const m = J.modoJuego ?? 1;
   if (a.id === 'pasar' || a.id === 'toalla') return Infinity;
-  if (m === 3) return Infinity;
+  if (m === 3 || m === 4) return Infinity;   // una sola arma: al principio están todas, hasta que el primero elige
   if (m === 2) return a.especial || a.super ? 0 : a.municion === Infinity ? Infinity : Math.max(1, a.municion);   // a tope: cada uno su especial; las superdestructivas van saliendo
   if (m === 0) return BASICAS_PROGRESIVO.includes(a.id) ? a.municion : 0;
   return nivelDe(a) === 'normal' && !esMedia(a) ? a.municion : 0;   // normal: al principio las flojitas; las demás y las superdestructivas salen más tarde
@@ -554,7 +554,7 @@ function empiezaPartida(equipos) {
   J.fondo = new Image(); J.fondo.src = `fondos/${esc.id}.jpg`;
   J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, cucs: [], sig: 0, arma: 'coet',
     municion: Object.fromEntries(ARMAS.map(a => [a.id, municionInicial(a)])) }));
-  J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.inicioPartida = J.t; J.especialesListos = (J.modoJuego ?? 1) >= 2;
+  J.armaUnica = null; J.menuUnicaAbierto = false; J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.inicioPartida = J.t; J.especialesListos = (J.modoJuego ?? 1) >= 2;
   J.cucs = [];
   J.equipos.forEach((eq, i) => equipos[i].forEach(p => { const c = nuevoCuc(p, eq); eq.cucs.push(c); J.cucs.push(c); hoja(p.id); }));
   const sitios = sitiosLibres(J.cucs.length);
@@ -738,6 +738,10 @@ function controles(c) {
   // fumando se puede ir andando (el humo sale hacia donde mira)
   if (c.chorro === 'humo') { const dir = tieneBorracho('izq') ? -1 : tieneBorracho('der') ? 1 : 0; if (dir && c.estado === 'suelo') { c.dir = dir; c.giroT = 0; anda(c, dir); } else c.andando = false; return; }
   if (c.enMoto || c.rafaga || c.chorro || c.masajeando) return;
+  if (J.modoJuego === 4 && !J.armaUnica && !J.menuUnicaAbierto && J.fase === 'turno' && c.estado === 'suelo' && J.carga === null) {
+    J.menuUnicaAbierto = true; J.menuArmas = true; J.diana = null; J.lista = listaArmas(c); J.selArma = Math.max(0, J.lista.findIndex(a => a.id === eq.arma));
+    return;
+  }
   if (J.fase === 'turno' && Entrada.pulsa('armas') && c.estado === 'suelo' && J.carga === null) {
     J.menuArmas = true; J.diana = null; J.lista = listaArmas(c); J.selArma = Math.max(0, J.lista.findIndex(a => a.id === eq.arma)); SONIDO.menu(); return;
   }
@@ -845,6 +849,7 @@ function controles(c) {
   }
   if (J.fase !== 'turno' || !Entrada.pulsa('fuego')) return;
   if (quedan(c, arma.id) <= 0) { aviso('NO TE QUEDAN'); return; }
+  fijaArmaUnica(arma.id);
   if (arma.id === 'forca' && J.diana) { J.carga = 0; return; }
   switch (arma.tipo) {
     case 'carga': J.carga = 0; break;
@@ -866,6 +871,13 @@ function controles(c) {
       break;
     case 'pronto': aviso('PRÓXIMAMENTE'); break;
   }
+}
+// Modo una sola arma: la primera que se elige es la única de la partida, para todos y sin fin
+function fijaArmaUnica(id) {
+  if (J.modoJuego !== 4 || J.armaUnica || id === 'pasar' || id === 'toalla') return;
+  J.armaUnica = id;
+  for (const e of J.equipos) { e.arma = id; e.municion[id] = Infinity; }
+  titulo(`¡SOLO ${ARMA[id].nombre}!`, DEGRADADO.oro, 4, 140);
 }
 function tras(c, r) {
   if (r === 'otra' || r === 'sigue') return;
@@ -983,6 +995,7 @@ function menuArmas(eq) {
   if (Entrada.pulsa('fuego') || (Entrada.pulsa('aceptar') && !Entrada.pulsa('salto'))) {
     const a = L[J.selArma];
     if (quedan(J.actual, a.id) <= 0 || a.tipo === 'pronto') { aviso(a.tipo === 'pronto' ? 'PRÓXIMAMENTE' : 'NO TE QUEDAN'); return; }
+    fijaArmaUnica(a.id);
     if (CON_MECHA[a.id]) { J.mechaSel = { v: mechaDe(eq, a.id), id: a.id }; SONIDO.ok(); Entrada.limpia(); return; }
     eq.arma = a.id; J.menuArmas = false; SONIDO.ok(); Entrada.limpia();
   }
@@ -1276,7 +1289,7 @@ function dibujaMenuArmas() {
   const w = Math.max(LW + MENU_COLS * cs + 14 * U, Math.max(...L.map(a => anchoTxt(a.nombre + ' (ESPECIAL)') * 1.5)) + 16 * U), h = filas.length * cs + 38 * U;
   const x0 = PW / 2 - w / 2, y0 = Math.max(2 * U, PH / 2 - h / 2), gx = x0 + (w - LW - MENU_COLS * cs) / 2 + LW;
   caja(x0, y0, w, h, 'rgba(12,8,22,.92)', eq.col);
-  txt('ARMAS', PW / 2, y0 + 4 * U, { tam: 2, col: DEGRADADO.oro, alinea: 'centro' });
+  txt(J.modoJuego === 4 && !J.armaUnica ? 'ELIGE EL ARMA DE LA PARTIDA' : 'ARMAS', PW / 2, y0 + 4 * U, { tam: 2, col: DEGRADADO.oro, alinea: 'centro' });
   filas.forEach((f, fi) => {
     const y = y0 + 21 * U + fi * cs;
     if (f.nombre) {
@@ -1311,8 +1324,8 @@ function dibujaMechaSel(eq) {
 //  Menús: título, configuración, elegir equipos, al azar y final
 // ---------------------------------------------------------------------
 const OPC_MODO = ['AL AZAR', 'ELIGIENDO POR TURNOS'];
-const MODOS_JUEGO = ['PROGRESIVO', 'NORMAL', 'A TOPE', 'ARMAGEDÓN'];
-const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS'];
+const MODOS_JUEGO = ['PROGRESIVO', 'NORMAL', 'A TOPE', 'ARMAGEDÓN', 'UNA SOLA ARMA'];
+const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'EL PRIMERO ELIGE UN ARMA Y TODOS JUEGAN SOLO CON ESA'];
 const nombreEsc = i => i === ESCENARIOS.length ? 'AL AZAR' : ESCENARIOS[i].nombre;
 const fondosMenu = {};
 function fondoMenu(id) { if (!fondosMenu[id]) { fondosMenu[id] = new Image(); fondosMenu[id].src = `fondos/${id}.jpg`; } return fondosMenu[id]; }
@@ -1335,15 +1348,17 @@ function pasoTitulo() {
 }
 function dibujaTitulo() {
   pintaFondoMenu('localito', 0.5);
-  if (!portada || J.frames % 360 === 0) portada = baraja(DISPONIBLES).slice(0, 4);
-  // cuatro cucs grandes, a resolución completa
-  const z = PH / 520;
+  if (!portada || J.frames % 360 === 0) portada = baraja(DISPONIBLES).slice(0, 8);
+  // cuatro contra cuatro, en gusano (con la cabeza de cada uno), los de la izquierda mirando a los de la derecha
+  const z = PH / 520 * 0.62;
   portada.forEach((p, i) => {
     const img = hoja(p.id), d = SPR.personajes[p.id];
     if (!img.complete || !img.naturalWidth) return;
-    const x = PW * [0.12, 0.3, 0.7, 0.88][i], y = PH * 0.93, dir = i < 2 ? 1 : -1;
+    const lado = i < 4 ? 0 : 1, k = i % 4, dir = lado ? -1 : 1;
+    const x = PW * (lado ? 0.94 - k * 0.09 : 0.06 + k * 0.09), y = PH * (0.95 - (k % 2) * 0.035);
+    const c = { id: p.id, estado: 'suelo', vx: 0, vida: 100, angulo: 0, andando: false };
     g.save(); g.translate(x, y); g.scale(dir * z, z); g.imageSmoothingEnabled = true;
-    celda(img, d, 'quieto' + (Math.floor(J.frames / 9 + i * 2) % 6)); g.restore();
+    dibujaGusano(c, img, d, 'quieto' + (Math.floor(J.frames / 9 + i * 2) % 6)); g.restore();
   });
   txt('CUCS', PW / 2, PH * 0.1, { tam: 7, col: DEGRADADO.fuego, alinea: 'centro', sombra: true });
   txt('LA GUERRA DEL LOCALITO', PW / 2, PH * 0.1 + 82 * U, { tam: 2, col: DEGRADADO.oro, alinea: 'centro', sombra: true });

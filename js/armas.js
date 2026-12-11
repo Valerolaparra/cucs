@@ -63,6 +63,9 @@ function rotulo(texto, x, y, op = {}) { J.rotulos.push({ texto, x, y, t: 0, vida
 // ---------------------------------------------------------------------
 //  Explosiones
 // ---------------------------------------------------------------------
+// alcance de las explosiones sobre los personajes (un 20% más que el radio más medio personaje) y cómo cae su fuerza
+const ALCANCE_ONDA = 1.2;
+const caidaOnda = (d, alcance) => Math.pow(Math.max(0, 1 - d / alcance), 1.5);
 function explota(x, y, r, dano, op = {}) {
   J.explosion = { x, y, r, dano, empuje: op.empuje ?? 1 };   // para los objetos que reparten el daño por su cuenta (la caja de Wallapop)
   if (y > AGUA_Y + 6) { chapuzon(x, r); return; }
@@ -82,14 +85,15 @@ function explota(x, y, r, dano, op = {}) {
   for (const c of J.cucs) {
     if (c.estado === 'muerto' || c.estado === 'ahogado') continue;
     const cx = c.x, cy = c.y - ALTO_CUC / 2;
-    const d = Math.hypot(cx - x, cy - y), alcance = r + ALTO_CUC * 0.5;
+    const d = Math.hypot(cx - x, cy - y), alcance = ALCANCE_ONDA * (r + ALTO_CUC * 0.5);
     if (d > alcance) continue;
-    const f = 1 - d / alcance;
-    const n = Math.round(dano * (0.35 + 0.65 * f));
-    daña(c, n);
+    // la onda pierde fuerza deprisa con la distancia y en el borde ya no hace nada
+    const f = caidaOnda(d, alcance);
+    const n = Math.round(dano * f);
+    if (n > 0) daña(c, n);
     const nx = (cx - x) / (d || 1), ny = (cy - y) / (d || 1);
-    const fuerza = (op.empuje ?? 1) * (2 + f * r / 7);
-    empuja(c, nx * fuerza, ny * fuerza - 2.2 * f - 1);
+    const fuerza = (op.empuje ?? 1) * (2 + r / 7) * f;
+    if (f > 0.03) empuja(c, nx * fuerza, ny * fuerza - 3.2 * f);
   }
   // los objetos también saltan, y las mierdas y masclets cercanos se disparan
   for (const o of J.obj) {
@@ -380,7 +384,7 @@ const OBJETOS = {
       if (o.y > AGUA_Y) { chapuzon(o.x, 10); o.muerto = true; return; }
       if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x + 3, y: o.y - 9, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1.1, vida: rnd(8, 16), g: 0.05 });
       if (o.t % 30 === 0) chasquido(0.08, 0.06, 5000, null, null, 'highpass');
-      if (o.t >= o.mecha) { explota(o.x, o.y - 4, 74, 85, { texto: '¡MASCLETÀ!' }); o.muerto = true; }
+      if (o.t >= o.mecha) { explota(o.x, o.y - 4, 74, 75, { texto: '¡MASCLETÀ!' }); o.muerto = true; }
     },
     dibuja(o) {
       dibujaArma('masclet', o.x, o.y + 1, 0, 1);

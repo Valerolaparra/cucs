@@ -400,7 +400,7 @@ Object.assign(OBJETOS, {
       if (o.y > AGUA_Y) { chapuzon(o.x, 14); o.muerto = true; return; }
       if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x - 38, y: o.y + o.r - 10, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1.4, vida: rnd(8, 16), g: 0.05 });
       if (o.t % (o.mecha - o.t < 120 ? 10 : 30) === 0) chasquido(0.08, 0.08, 5000, null, null, 'highpass');
-      if (o.t >= o.mecha) { explota(o.x, o.y - 6, 210, 90, { texto: '¡20 PAVOS!' }); J.temblor = Math.max(J.temblor, 40); o.boom = 1; }
+      if (o.t >= o.mecha) { explota(o.x, o.y - 6, 210, 100, { texto: '¡20 PAVOS!' }); J.temblor = Math.max(J.temblor, 40); o.boom = 1; }
     },
     dibuja(o) {
       if (o.boom) return;
@@ -434,10 +434,10 @@ Object.assign(OBJETOS, {
       o.muerto = true; c.enviado = null; c.congelado = false; c.invisible = false; c.estado = 'aire'; c.vx = rnd(-1.5, 1.5); c.vy = -4; c.cima = c.y;
       rotulo('¡CAJA ROTA!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#13c1ac', vida: 70 });
       const e = J.explosion; if (e) {   // el daño que le habría hecho estando fuera, y un empujón
-        const cx = c.x, cy = c.y - ALTO_CUC / 2, d = Math.hypot(cx - e.x, cy - e.y), alc = e.r + ALTO_CUC * 0.5, f = Math.max(0, 1 - d / alc);
-        daña(c, Math.max(8, Math.round(e.dano * (0.35 + 0.65 * f))));
-        const nx = (cx - e.x) / (d || 1), ny = (cy - e.y) / (d || 1), fz = e.empuje * (2 + f * e.r / 7);
-        empuja(c, nx * fz, ny * fz - 2.2 * f - 1);
+        const cx = c.x, cy = c.y - ALTO_CUC / 2, d = Math.hypot(cx - e.x, cy - e.y), f = caidaOnda(d, ALCANCE_ONDA * (e.r + ALTO_CUC * 0.5));
+        daña(c, Math.max(8, Math.round(e.dano * f)));
+        const nx = (cx - e.x) / (d || 1), ny = (cy - e.y) / (d || 1), fz = e.empuje * (2 + e.r / 7) * Math.max(f, 0.3);
+        empuja(c, nx * fz, ny * fz - 3.2 * Math.max(f, 0.3));
       }
       for (let i = 0; i < 16; i++) particula({ tipo: 'tierra', x: o.x + rnd(-14, 14), y: o.y - rnd(4, 40), vx: rnd(-3, 3), vy: rnd(-4, -1), g: G, r: rnd(1.5, 3), vida: 50, col: pick(['#c8955a', '#a8743a', '#13c1ac']) });
     },
