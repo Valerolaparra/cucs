@@ -486,19 +486,22 @@ function nuevoCuc(p, eq) {
   return { p, id: p.id, eq, x: 0, y: 0, vx: 0, vy: 0, dir: 1, vida: 100, vidaVista: 100, estado: 'aire', angulo: -25, t: 0, fase: Math.floor(Math.random() * 60),
     rot: 0, giro: 0, accion: null, dañoTurno: 0, andando: false, giroT: 0, oculto: 0 };
 }
+// Sitios donde poner a los personajes (y las mierdas): primero los que tienen el cielo abierto encima,
+// luego los que tienen mucho hueco por arriba y solo si no queda otra los de dentro de cuevas y túneles,
+// que cuesta mucho salir de ahí
 function sitiosLibres(n) {
   const cands = [];
   for (let x = 120; x < MW - 120; x += 6) {
-    let libre = 0;
+    let libre = 0, cielo = true;
     for (let y = 40; y < AGUA_Y - 20; y++) {
       if (!Terreno.solido(x, y)) libre++;
-      else { if (libre > ALTO_CUC + 20 && !chocaCuerpo(x, y - 1) && pisa(x, y - 1)) cands.push([x, y - 1]); libre = 0; }
+      else { if (libre > ALTO_CUC + 20 && !chocaCuerpo(x, y - 1) && pisa(x, y - 1)) cands.push([x, y - 1, cielo ? 0 : libre > 220 ? 1 : 2]); libre = 0; cielo = false; }
     }
   }
   const elegidos = [];
-  for (const c of baraja(cands)) {
-    if (elegidos.every(e => Math.hypot(e[0] - c[0], e[1] - c[1]) > 90)) elegidos.push(c);
+  for (const nivel of [0, 1, 2]) for (const c of baraja(cands.filter(c => c[2] === nivel))) {
     if (elegidos.length >= n) break;
+    if (elegidos.every(e => Math.hypot(e[0] - c[0], e[1] - c[1]) > 90)) elegidos.push(c);
   }
   while (elegidos.length < n) elegidos.push(pick(cands) || [MW / 2, 100]);
   return elegidos;

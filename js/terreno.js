@@ -349,14 +349,14 @@ const Terreno = {
   // Objetos gigantes del tema del escenario, clavados en el suelo o flotando como plataformas
   gigantes(R) {
     const temas = {
-      ciudad: ['d_stop', 'd_peligro', 'd_direccion', 'd_semaforo', 'd_cono', 'd_contenedor', 'd_boca_riego', 'd_banco', 'd_buzon', 'd_papelera', 'farola', 'patrulla', 'lata', 'carro'],
-      parque: ['d_tobogan', 'd_columpio', 'd_balancin', 'd_arbol', 'd_fuente', 'd_muelle', 'd_arenero', 'd_banco', 'd_papelera', 'd_arbol', 'd_tobogan', 'd_columpio', 'balon'],
-      desierto: ['d_cactus', 'd_cactus2', 'd_calavera', 'd_roca_desierto', 'd_rodadora', 'd_cartel_madera', 'd_palmera', 'd_cactus', 'cerveza'],
-      monte: ['d_pino', 'd_abeto', 'd_roca', 'd_tronco', 'd_seta', 'd_tocon', 'd_arbusto', 'd_cabana', 'd_pino', 'd_abeto'],
+      ciudad: ['d_stop', 'd_peligro', 'd_direccion', 'd_semaforo', 'd_cono', 'd_contenedor', 'd_boca_riego', 'd_banco', 'd_buzon', 'd_papelera', 'd_bici', 'd_valla_obra', 'd_iglu', 'd_parada', 'farola', 'patrulla', 'lata', 'carro'],
+      parque: ['d_tobogan', 'd_columpio', 'd_balancin', 'd_arbol', 'd_fuente', 'd_muelle', 'd_arenero', 'd_banco', 'd_papelera', 'd_arbol', 'd_tobogan', 'd_columpio', 'd_mesa_picnic', 'd_flores', 'd_casita_pajaros', 'd_bici', 'balon'],
+      desierto: ['d_cactus', 'd_cactus2', 'd_cactus3', 'd_calavera', 'd_roca_desierto', 'd_rodadora', 'd_cartel_madera', 'd_palmera', 'd_barril', 'd_pozo', 'd_carreta', 'cerveza'],
+      monte: ['d_pino', 'd_abeto', 'd_roca', 'd_tronco', 'd_seta', 'd_tocon', 'd_arbusto', 'd_cabana', 'd_pino', 'd_abeto', 'd_tienda', 'd_hoguera', 'd_piedras'],
     };
     const lista = (temas[this.esc.tema] || temas.ciudad).filter(id => typeof imagenArma === 'function' && imagenArma(id));
     if (!lista.length) return;
-    const n = 4 + Math.floor(R() * 4), usados = [];
+    const n = 7 + Math.floor(R() * 5), usados = [];   // de 7 a 11 objetos
     for (let k = 0; k < n; k++) {
       const id = lista[Math.floor(R() * lista.length)], im = imagenArma(id), deco = id.startsWith('d_');
       // los decorados guardan su tamaño entre ellos (un cono es más pequeño que un pino)
@@ -366,9 +366,9 @@ const Terreno = {
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const cg = c.getContext('2d'); cg.imageSmoothingEnabled = false; cg.drawImage(im, 0, 0, w, h);
       let x = 0, y = 0, ok = false, ang = 0;
-      for (let intento = 0; intento < 30 && !ok; intento++) {
+      for (let intento = 0; intento < 40 && !ok; intento++) {
         x = 200 + R() * (MW - 400);
-        if (usados.some(u => Math.abs(u - x) < 200)) continue;
+        if (usados.some(u => Math.abs(u - x) < 150)) continue;
         const suelo = this.sueloBajo(x, 0);
         if (deco && suelo >= AGUA_Y - 20) continue;   // los decorados siempre de pie en el suelo
         if (deco) { y = suelo - h / 2 + h * 0.06 + 4; ok = true; continue; }   // de pie, con la base un poco hundida
