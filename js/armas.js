@@ -256,7 +256,7 @@ function pasoGolpe(c) {
         alguno = true;
         o.dir = -c.dir;                                   // se gira hacia quien le pega y encaja el golpe
         daña(o, GOLPE_DAÑO);   // los dos quitan lo mismo: cambia hacia dónde lo mandan
-        if (punyo) empuja(o, c.dir * 4.5, -8);   // el puñetazo lo manda por los aires en parábola
+        if (punyo) empuja(o, c.dir * 3.5, -10.5);   // el puñetazo lo manda por los aires en parábola
         else { empuja(o, c.dir * 7, 0); o.vy = 0; o.recto = PATADA_RECTO; o.giro *= 0.3; }   // la patada lo lanza recto, sin caer, y luego cae
         o.accion = { pose: 'golpe0', t: 16 }; o.rot = 0; o.giro *= 0.5;
         const ix = c.x + c.dir * (punyo ? 26 : 30), iy = c.y - (punyo ? 46 : 30);
