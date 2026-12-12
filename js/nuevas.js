@@ -436,7 +436,7 @@ Object.assign(OBJETOS, {
       const e = J.explosion; if (e) {   // el daño que le habría hecho estando fuera, y un empujón
         const cx = c.x, cy = c.y - ALTO_CUC / 2, d = Math.hypot(cx - e.x, cy - e.y), f = caidaOnda(d, ALCANCE_ONDA * (e.r + ALTO_CUC * 0.5));
         daña(c, Math.max(8, Math.round(e.dano * f)));
-        const nx = (cx - e.x) / (d || 1), ny = (cy - e.y) / (d || 1), fz = e.empuje * (2 + e.r / 7) * Math.max(f, 0.3);
+        const nx = (cx - e.x) / (d || 1), ny = (cy - e.y) / (d || 1), fz = e.empuje * empujeOnda(e.r) * Math.max(f, 0.3);
         empuja(c, nx * fz, ny * fz - 3.2 * Math.max(f, 0.3));
       }
       for (let i = 0; i < 16; i++) particula({ tipo: 'tierra', x: o.x + rnd(-14, 14), y: o.y - rnd(4, 40), vx: rnd(-3, 3), vy: rnd(-4, -1), g: G, r: rnd(1.5, 3), vida: 50, col: pick(['#c8955a', '#a8743a', '#13c1ac']) });

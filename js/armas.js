@@ -135,9 +135,13 @@ function daña(c, n) {
   if (n >= 12 && c.vida > 0 && Math.random() < 0.55 && typeof habla === 'function') habla(c, pick(FRASES.golpe));
   if (c === J.actual && J.fase === 'turno') J.acabaTurno = true;   // si te haces daño a ti mismo, se acaba el turno
 }
-function empuja(c, vx, vy) {
+// Tope para todos los empujones: aunque se sumen varios (los petardos de la traca, la bola de dragón...) nadie sale
+// más rápido que esto. Con 8.5 lo más lejos que llega alguien en el aire son unos 360 píxeles.
+const EMPUJE_TOPE = 8.5;
+function empuja(c, vx, vy, tope = EMPUJE_TOPE) {
   if (c.invisible || c.congelado) return;
   c.vx += vx; c.vy += vy;
+  const v = Math.hypot(c.vx, c.vy); if (v > tope) { c.vx *= tope / v; c.vy *= tope / v; }
   c.estado = 'volando'; c.y -= 2; c.giro = rnd(-0.25, 0.25) * Math.sign(vx || 1);
   if (c.cuerda) c.cuerda = null;
 }
@@ -256,7 +260,7 @@ function pasoGolpe(c) {
         alguno = true;
         o.dir = -c.dir;                                   // se gira hacia quien le pega y encaja el golpe
         daña(o, GOLPE_DAÑO);   // los dos quitan lo mismo: cambia hacia dónde lo mandan
-        if (punyo) empuja(o, c.dir * 3.5, -10.5);   // el puñetazo lo manda por los aires en parábola
+        if (punyo) empuja(o, c.dir * 3.5, -10.5, 11.1);   // el puñetazo lo manda por los aires en parábola
         else { empuja(o, c.dir * 7, 0); o.vy = 0; o.recto = PATADA_RECTO; o.giro *= 0.3; }   // la patada lo lanza recto, sin caer, y luego cae
         o.accion = { pose: 'golpe0', t: 16 }; o.rot = 0; o.giro *= 0.5;
         const ix = c.x + c.dir * (punyo ? 26 : 30), iy = c.y - (punyo ? 46 : 30);

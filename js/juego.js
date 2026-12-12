@@ -546,6 +546,7 @@ function etapasATope() {
 // Modos RANDOM: una selección al azar de armas para toda la partida, o una pequeña nueva en cada turno.
 // Casi todas normales, alguna bestia y de vez en cuando una superdestructiva. Las especiales de cada uno van aparte.
 const RANDOM_PARTIDA = { normal: 9, fuerte: 3, super: 1 };
+const RANDOM_ESPECIAL = 0.25;   // en RANDOM TOTAL, probabilidad de poder usar la especial en un turno
 function armasRandom(cuantas) {
   const vale = a => a.tipo !== 'pronto' && a.id !== 'pasar' && a.id !== 'toalla' && !a.especial && !(typeof OCULTAS !== 'undefined' && OCULTAS.has(a.id));
   const sel = [];
@@ -562,7 +563,9 @@ function repartoRandomTotal(eq) {
   eq.randomDadas = {};
   for (const a of sel) { const n = a.municion > 0 ? a.municion : 1; eq.randomDadas[a.id] = n; eq.municion[a.id] = (eq.municion[a.id] || 0) + n; }
   eq.arma = sel[0].id;
-  aviso('ARMAS DE ESTE TURNO: ' + sel.map(a => a.nombre).join(' · '));
+  // la especial de cada personaje solo se puede usar en algunos turnos, al azar (más o menos 1 de cada 4)
+  J.especialesListos = Math.random() < RANDOM_ESPECIAL;
+  aviso('ARMAS DE ESTE TURNO: ' + sel.map(a => a.nombre).join(' · ') + (J.especialesListos ? ' · ¡Y TU ESPECIAL!' : ''));
 }
 function etapasDrac() {
   const m = J.modoJuego ?? 1, tabla = m === 1 ? DRAC_RONDA : m === 2 ? DRAC_RONDA_TOPE : null;

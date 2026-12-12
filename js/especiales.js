@@ -7,7 +7,8 @@
 
 const HAMBURGUESA = 120;   // ancho en el mundo
 const FAROLA = 190;        // alto de la farola de Poti
-const BALON = 44;          // diámetro del balón de Dani
+const BALON = 44;          // diámetro del balón de Dani (el dibujo del icono)
+const BALON_GRANDE = BALON * 5, BALON_REBOTE = 0.88, BALON_BOTES = 14, BALON_VIDA = 10 * 60;   // el del chut: gigante y rebotón
 const ESPECIALES = [
   { id: 'moto', de: 'garri', nombre: 'MOTO', tipo: 'usa', desc: '5 SEGUNDOS DE MOTO. CHAFA AL QUE PILLA Y SU HUMO SE QUEDA UNOS TURNOS.' },
   { id: 'ronda', de: 'rubi', nombre: 'RONDA LOCA', tipo: 'accion', desc: 'A TODOS LES SALE UN CHUPITO QUE VA CAMBIANDO 5 SEGUNDOS: JAGGER, CAÇALLA, TÓXICO O NADA. EL QUE QUEDA, LE CAE.' },
@@ -147,8 +148,9 @@ const ESP = {
   },
   chut(c, f, hx, hy, dx, dy) {
     c.accion = { pose: 'patada2', t: 16 };
-    J.obj.push({ tipo: 'balon', x: c.x + c.dir * 28, y: c.y - 26, vx: dx * 7.5, vy: dy * 7.5, r: BALON / 2 - 2, botes: 0, t: 0, activo: true, camara: true, dueño: c, golpeados: [], rot: 0 });
-    { const b = J.obj[J.obj.length - 1]; for (let k = 0; k < 30 && Terreno.chocaCirculo(b.x, b.y, b.r); k++) b.y -= 2; }
+    const r = BALON_GRANDE / 2 - 4;
+    J.obj.push({ tipo: 'balon', x: c.x + c.dir * (r + 10), y: c.y - r, vx: dx * 9, vy: dy * 9, r, botes: 0, t: 0, activo: true, camara: true, dueño: c, golpeados: [], rot: 0 });
+    { const b = J.obj[J.obj.length - 1]; for (let k = 0; k < 80 && chocaBalon(b.x, b.y, b.r); k++) b.y -= 3; }
     SONIDO.golpe();
     return 'retirada';
   },
@@ -309,7 +311,7 @@ Object.assign(OBJETOS, {
         if (Entrada.pulsa('salto') || Entrada.pulsa('fuego')) { c.vx = c.dir * 3.4; c.vy = -5.2; c.estado = 'aire'; c.y -= 1; tono(200, 500, 0.15, 'sawtooth', 0.06); }
       }
       // tubo de escape: deja nubes que envenenan
-      if (o.t % 6 === 0) J.obj.push({ tipo: 'nube', x: c.x - c.dir * 22, y: c.y - 10, t: 0, hasta: (J.turnos || 0) + HUMO_TURNOS, r: rnd(13, 19), dueño: c });
+      if (o.t % 6 === 0) J.obj.push({ tipo: 'nube', x: c.x - c.dir * 22, y: c.y - 10, t: 0, hasta: (J.turnos || 0) + HUMO_TURNOS, r: rnd(13, 19), dueño: c, moto: true });
       if (o.t % 2 === 0) particula({ tipo: 'humo', x: c.x - c.dir * 22, y: c.y - 8, vx: -c.dir * rnd(0.5, 1.2), vy: rnd(-0.6, -0.1), r: rnd(3, 5), vida: 50, col: pick(['#7a8a5a', '#8a9a6a', '#5a6a4a']) });
       if (o.t % 5 === 0) tono(70 + (Entrada.tiene('izq') || Entrada.tiene('der') ? 40 : 0), 60, 0.1, 'sawtooth', 0.04);
       // chafa al que pilla: le quita 10 y se queda en el sitio, aplastado (una vez por cada pasada)
@@ -327,7 +329,7 @@ Object.assign(OBJETOS, {
       if (o.hasta !== undefined ? (J.turnos || 0) >= o.hasta && J.fase === 'turno' : o.t >= o.vida) { o.desvanece = (o.desvanece || 0) + 1; if (o.desvanece > 60) o.muerto = true; return; }
       if (o.t % 3) return;
       for (const c of J.cucs) if (c !== o.dueño && vivo(c) && !c.invisible && Math.hypot(c.x - o.x, c.y - 30 - o.y) < o.r + 14) {
-        if ((c.humoT || 0) < J.t) { c.humoT = J.t + 40; daña(c, 1); }
+        if (!o.moto && (c.humoT || 0) < J.t) { c.humoT = J.t + 40; daña(c, 1); }   // el humo de la moto no: ese solo envenena (5 por turno)
         if (c.veneno) continue;
         c.veneno = { d: 5, n: Infinity };
         rotulo('¡QUÉ PESTE!', c.x, c.y - ALTO_CUC - 30, { tam: 1.5, col: '#a8e06a', vida: 60 });
@@ -452,22 +454,25 @@ Object.assign(OBJETOS, {
             daña(c, 26); empuja(c, o.vx / v * 7, Math.min(-3, o.vy / v * 5 - 3));
             rotulo(pick(['¡GOLAZO!', '¡QUÉ CHUT!', '¡AL LARGUERO!']), c.x, c.y - 80, { tam: 2, grad: DEGRADADO.oro, vida: 50 });
             SONIDO.fuerte(); J.temblor = 5;
-            o.vx *= -0.4; o.vy = -3;
+            o.vx *= 0.85;   // es tan grande que sigue arrollando
           }
         }
-        if (Terreno.chocaCirculo(o.x, o.y, o.r)) {
+        // los bordes del mapa también hacen de pared
+        if (o.x - o.r < 0 || o.x + o.r > MW) { o.x = clamp(o.x, o.r, MW - o.r); o.vx = -o.vx * BALON_REBOTE; o.botes++; tono(200, 140, 0.08, 'square', 0.07); J.temblor = Math.max(J.temblor, 4); break; }
+        if (chocaBalon(o.x, o.y, o.r)) {
           o.x -= o.vx / pasos; o.y -= o.vy / pasos;
-          const [ax, ay] = Terreno.normal(o.x, o.y, o.r + 3), vn = o.vx * ax + o.vy * ay;
-          o.vx = (o.vx - 2 * vn * ax) * 0.72; o.vy = (o.vy - 2 * vn * ay) * 0.72;
-          for (let k = 0; k < 8 && Terreno.chocaCirculo(o.x, o.y, o.r); k++) { o.x += ax; o.y += ay; }
-          o.botes++; tono(200, 140, 0.08, 'square', 0.07);
-          if (o.botes > 5 || Math.hypot(o.vx, o.vy) < 1) { rotulo('¡PSSS!', o.x, o.y - o.r - 10, { col: '#ffffff', vida: 30 }); o.muerto = true; return; }
+          const [ax, ay] = normalBalon(o.x + o.vx / pasos, o.y + o.vy / pasos, o.r), vn = o.vx * ax + o.vy * ay;
+          if (vn < 0) { o.vx = (o.vx - 2 * vn * ax) * BALON_REBOTE; o.vy = (o.vy - 2 * vn * ay) * BALON_REBOTE; }
+          for (let k = 0; k < 40 && chocaBalon(o.x, o.y, o.r); k++) { o.x += ax * 2; o.y += ay * 2; }
+          // solo cuenta como bote si pega de verdad (si va rozando no gasta botes)
+          if (vn < -1.5) { o.botes++; tono(200, 140, 0.08, 'square', 0.07); J.temblor = Math.max(J.temblor, 4); }
+          if (o.botes > BALON_BOTES || o.t > BALON_VIDA || Math.hypot(o.vx, o.vy) < 1.2) { rotulo('¡PSSS!', o.x, o.y - o.r - 10, { col: '#ffffff', vida: 30 }); o.muerto = true; return; }
           break;
         }
       }
       if (o.x < -300 || o.x > MW + 300) o.muerto = true;
     },
-    dibuja(o) { enMundo(o.x, o.y, () => { g.scale(BALON / 13, BALON / 13); dibujoBalon(); }, o.rot); },
+    dibuja(o) { enMundo(o.x, o.y, () => { g.scale(BALON_GRANDE / 13, BALON_GRANDE / 13); dibujoBalon(); }, o.rot); },
   },
   grua: {
     paso(o) {
@@ -874,6 +879,18 @@ function dibujoAscensor(cable) {
   RR(-18, -50, 36, 50, B); RR(-17, -49, 34, 48, '#9a9aa8'); RR(-17, -49, 34, 3, '#c8c8d0');
   RR(-14, -42, 13, 40, '#7a7a84'); RR(1, -42, 13, 40, '#7a7a84'); RR(-1, -42, 2, 40, B);
   RR(-6, -48, 12, 5, B); RR(-5, -47, 10, 3, '#ff5030'); RR(-1, -47, 2, 3, '#ffe070');
+}
+// el balón gigante necesita mirar muchos puntos del borde: con 8 se colaba por los salientes
+function chocaBalon(x, y, r) {
+  for (let a = 0; a < 24; a++) if (Terreno.solido(x + Math.cos(a * Math.PI / 12) * r, y + Math.sin(a * Math.PI / 12) * r)) return true;
+  return Terreno.solido(x, y) || Terreno.solido(x, y + r * 0.6) || Terreno.solido(x, y - r * 0.6);
+}
+// hacia fuera de la tierra que toca el balón: la media de los puntos del borde que están dentro, al revés
+function normalBalon(x, y, r) {
+  let nx = 0, ny = 0;
+  for (let a = 0; a < 24; a++) { const cx = Math.cos(a * Math.PI / 12), cy = Math.sin(a * Math.PI / 12); if (Terreno.solido(x + cx * (r + 2), y + cy * (r + 2))) { nx -= cx; ny -= cy; } }
+  const l = Math.hypot(nx, ny);
+  return l ? [nx / l, ny / l] : [0, -1];
 }
 function dibujoBalon() {
   if (pintaImg('balon', 13)) return;
