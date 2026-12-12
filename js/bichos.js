@@ -132,7 +132,7 @@ function dibujoCuqui(o, pata) {
   }, 0, o.dir);
 }
 // El ovni: la luz es un cono que se abre hacia abajo desde el platillo
-const OVNI_ALTO = 260;
+const OVNI_ALTO = 260, OVNI_TIEMPO = 20 * 60;
 function anchoLuz(dy) { return 26 + dy * 0.28; }
 function ovniPillados(x, y) {
   const y0 = y - OVNI_ALTO;
@@ -232,7 +232,8 @@ Object.assign(OBJETOS, {
             }
           } else suelta(o);
         }
-        if (o.t > 1200) suelta(o);   // a los 20 segundos los suelta solo
+        J.reloj = Math.max(0, OVNI_TIEMPO - o.t);   // el reloj de arriba cuenta lo que le queda
+        if (o.t > OVNI_TIEMPO) suelta(o);   // a los 20 segundos se acaba: suelta a los que lleve y se va
       } else {
         o.vuelve++; o.x += 5; o.y -= 5;
         if (o.vuelve > 20) o.camara = false;
@@ -254,6 +255,7 @@ Object.assign(OBJETOS, {
         if (!o.presas.length) for (const c of ovniPillados(o.x, o.y + OVNI_ALTO).filter(p => p !== o.cuc)) { const [px, py] = aPantalla(c.x, c.y - ALTO_CUC / 2); g.strokeStyle = '#7aff6a'; g.lineWidth = 2 * Z(); g.beginPath(); g.arc(px, py, 26 * Z(), 0, 7); g.stroke(); }
       }
       dibujoOvni(o);
+      if (!o.vuelve) { const s = Math.ceil((OVNI_TIEMPO - o.t) / 60), [x, y] = aPantalla(o.x, o.y - 70); txt(String(s), x, y, { tam: 2, col: s <= 3 && J.t % 30 < 15 ? '#ff5050' : '#7aff6a', alinea: 'centro' }); }
     },
   },
 
