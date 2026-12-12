@@ -425,7 +425,8 @@ function fisicaCuc(c) {
   if (c.estado === 'vuela') {
     c.vy += G * 0.55;
     c.vx *= 0.99; c.vy = clamp(c.vy, -4, 5); c.vx = clamp(c.vx, -4, 4);
-  } else c.vy += G;
+  } else if (c.recto > 0 && c.estado === 'volando') { c.recto--; c.vy = 0; }   // la patada: en línea recta un rato
+  else { c.recto = 0; c.vy += G; }
   if (c.paraguas && c.estado === 'aire' && c.vy > 1.1) { c.vy = 1.1; c.cima = c.y; c.vx = clamp(c.vx + J.viento * 0.02, -2, 2); }
   if (c.estado === 'volando') c.rot += c.giro;
   if (c.voltereta) {   // una vuelta entera hacia atrás mientras sube y baja
@@ -443,7 +444,7 @@ function fisicaCuc(c) {
     if (chocaCuerpo(nx, c.y)) {
       // ¿es un escalón pequeño?
       if (!chocaCuerpo(nx, c.y - 5) && c.vy >= 0) { c.x = nx; c.y -= 5; }
-      else { c.vx = c.estado === 'volando' ? -c.vx * 0.4 : 0; }
+      else { c.vx = c.estado === 'volando' ? -c.vx * 0.4 : 0; c.recto = 0; }
     } else c.x = nx;
     const ny = c.y + c.vy / pasos;
     if (c.vy > 0 && (pisa(c.x, ny) || chocaCuerpo(c.x, ny))) {

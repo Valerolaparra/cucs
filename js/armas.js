@@ -18,7 +18,7 @@ const ARMAS = [
   { id: 'mierda', nombre: 'MIERDA DE PERRO', tipo: 'deja', municion: 2, desc: 'QUIEN SE ACERQUE, LA PISA. Y EXPLOTA.' },
   { id: 'carro', nombre: 'CARRO DEL SÚPER', tipo: 'deja', municion: 1, desc: 'VA SOLO. DISPARA OTRA VEZ PARA HACERLO EXPLOTAR.' },
   { id: 'punyo', nombre: 'PUÑETAZO', tipo: 'directo', municion: Infinity, desc: 'MANDA AL DE DELANTE POR LOS AIRES.' },
-  { id: 'patada', nombre: 'PATADA VOLADORA', tipo: 'directo', municion: Infinity, desc: 'EMPUJA LEJOS. IDEAL PARA TIRAR AL AGUA.' },
+  { id: 'patada', nombre: 'PATADA VOLADORA', tipo: 'directo', municion: Infinity, desc: 'LO LANZA RECTO Y LEJOS. IDEAL PARA TIRAR AL AGUA.' },
   { id: 'alcantarilla', nombre: 'ALCANTARILLA', tipo: 'objetivo', municion: 2, desc: 'SE METE POR UNA TAPA Y SALE DONDE ELIJAS.' },
   { id: 'extintor', nombre: 'EXTINTOR', tipo: 'usa', municion: 2, desc: 'LA MOCHILA PROPULSORA: VUELA A CHORROS DE ESPUMA.' },
   { id: 'pale', nombre: 'PALÉ', tipo: 'objetivo', municion: 3, desc: 'PON UN PUENTE O UNA PARED. NO GASTA EL TURNO.' },
@@ -231,6 +231,7 @@ function dispara(c, arma, fuerza) {
 // Puñetazo y patada: se anima en varios fotogramas y el golpe llega a mitad
 const GOLPE_POSES = { punyo: ['punyo0', 'punyo1', 'punyo2', 'punyo3'], patada: ['patada0', 'patada1', 'patada2', 'patada3'] };
 const GOLPE_TIEMPOS = [8, 12, 7, 8];   // fotogramas de cada postura
+const GOLPE_DAÑO = 30, PATADA_RECTO = 30;   // los dos quitan lo mismo · fotogramas que la patada lo lleva en línea recta
 function poseGolpe(c) {
   let t = c.golpe.t;
   for (let i = 0; i < 4; i++) { if (t < GOLPE_TIEMPOS[i]) return GOLPE_POSES[c.golpe.tipo][i]; t -= GOLPE_TIEMPOS[i]; }
@@ -250,8 +251,9 @@ function pasoGolpe(c) {
       if (ddx > -4 && ddx < alc && Math.abs(o.y - c.y) < 40) {
         alguno = true;
         o.dir = -c.dir;                                   // se gira hacia quien le pega y encaja el golpe
-        daña(o, punyo ? 36 : 24);
-        if (punyo) empuja(o, c.dir * 2.8, -6.6); else empuja(o, c.dir * 6.4, -6.2);   // la patada lo lanza en parábola hacia arriba
+        daña(o, GOLPE_DAÑO);   // los dos quitan lo mismo: cambia hacia dónde lo mandan
+        if (punyo) empuja(o, c.dir * 4.5, -8);   // el puñetazo lo manda por los aires en parábola
+        else { empuja(o, c.dir * 7, 0); o.vy = 0; o.recto = PATADA_RECTO; o.giro *= 0.3; }   // la patada lo lanza recto, sin caer, y luego cae
         o.accion = { pose: 'golpe0', t: 16 }; o.rot = 0; o.giro *= 0.5;
         const ix = c.x + c.dir * (punyo ? 26 : 30), iy = c.y - (punyo ? 46 : 30);
         for (let i = 0; i < 14; i++) { const a = rnd(0, 6.28), v = rnd(2, 5); particula({ tipo: 'chispa', x: ix, y: iy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rnd(1.2, 2.2), vida: rnd(10, 20), col: pick(['#ffffff', '#fff6c2', '#ffd23f']) }); }
