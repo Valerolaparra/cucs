@@ -508,7 +508,8 @@ const BASICAS_PROGRESIVO = ['coet', 'trodebac', 'escopeta', 'punyo', 'patada', '
 function municionInicial(a) {
   const m = J.modoJuego ?? 1;
   if (a.id === 'pasar' || a.id === 'toalla') return Infinity;
-  if (m === 3 || m === 4) return Infinity;   // una sola arma: al principio están todas, hasta que el primero elige
+  if (m === 3 || m === 4) return Infinity;
+  if (m === 5 || m === 6) return 0;   // random: las reparte armasRandom al empezar (o cada turno)   // una sola arma: al principio están todas, hasta que el primero elige
   if (m === 2) return a.especial || a.super || DRAC_RONDA_TOPE[a.id] ? 0 : a.municion === Infinity ? Infinity : Math.max(1, a.municion);   // a tope: cada uno su especial; las superdestructivas van saliendo
   if (m === 0) return BASICAS_PROGRESIVO.includes(a.id) ? a.municion : 0;
   if (DRAC_RONDA[a.id]) return 0;   // las de bola de drac llegan más tarde, cada una en su ronda
@@ -541,6 +542,27 @@ function etapasATope() {
     for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, 1);
     J.nueva = { id: a.id, t: 150 }; aviso(`¡SUPERDESTRUCTIVA: ${a.nombre}!`); titulo('¡SUPERDESTRUCTIVA!', '#ff3a3a', 4, 90);
   }
+}
+// Modos RANDOM: una selección al azar de armas para toda la partida, o una pequeña nueva en cada turno.
+// Casi todas normales, alguna bestia y de vez en cuando una superdestructiva. Las especiales de cada uno van aparte.
+const RANDOM_PARTIDA = { normal: 9, fuerte: 3, super: 1 };
+function armasRandom(cuantas) {
+  const vale = a => a.tipo !== 'pronto' && a.id !== 'pasar' && a.id !== 'toalla' && !a.especial && !(typeof OCULTAS !== 'undefined' && OCULTAS.has(a.id));
+  const sel = [];
+  for (const [nivel, n] of Object.entries(cuantas)) {
+    const bolsa = ARMAS.filter(a => vale(a) && nivelDe(a) === nivel);
+    for (let i = 0; i < n && bolsa.length; i++) sel.push(bolsa.splice(Math.floor(Math.random() * bolsa.length), 1)[0]);
+  }
+  return sel;
+}
+// RANDOM TOTAL: al empezar su turno, el equipo pierde las 4 del turno anterior (lo de las cajas y los deseos se queda) y le tocan 4 nuevas
+function repartoRandomTotal(eq) {
+  for (const [id, n] of Object.entries(eq.randomDadas || {})) eq.municion[id] = n === Infinity || eq.municion[id] === Infinity ? 0 : Math.max(0, (eq.municion[id] || 0) - n);
+  const sel = armasRandom(Math.random() < 0.1 ? { normal: 3, super: 1 } : Math.random() < 0.5 ? { normal: 3, fuerte: 1 } : { normal: 4 });
+  eq.randomDadas = {};
+  for (const a of sel) { const n = a.municion > 0 ? a.municion : 1; eq.randomDadas[a.id] = n; eq.municion[a.id] = (eq.municion[a.id] || 0) + n; }
+  eq.arma = sel[0].id;
+  aviso('ARMAS DE ESTE TURNO: ' + sel.map(a => a.nombre).join(' · '));
 }
 function etapasDrac() {
   const m = J.modoJuego ?? 1, tabla = m === 1 ? DRAC_RONDA : m === 2 ? DRAC_RONDA_TOPE : null;
@@ -607,6 +629,7 @@ function empiezaPartida(equipos) {
   Object.assign(J, { part: [], rotulos: [], destellos: [], trazas: [], turnoEq: Math.floor(Math.random() * J.equipos.length) - 1,
     pantalla: 'partida', fase: PARAMS.has('demo') && !PARAMS.has('mapa') ? 'espera' : 'mapa', faseT: 0, actual: null, menuArmas: false, cursor: null, pausa: false, carga: null, esc });
   J.cam = { x: MW / 2, y: MH / 2, z: 1 }; J.fondoListo = null;
+  if (J.modoJuego === 5) { const sel = armasRandom(RANDOM_PARTIDA); for (const e of J.equipos) { for (const a of sel) e.municion[a.id] = a.municion > 0 ? a.municion : 1; e.arma = sel[0].id; } }
   Musica.toca(pick(PELEAS)); J.turnos = 0;
 }
 
@@ -656,6 +679,7 @@ function empiezaTurno() {
     do { J.turnoEq = (J.turnoEq + 1) % J.equipos.length; } while (!jugables(J.equipos[J.turnoEq]).length);
   }
   const eq = J.equipos[J.turnoEq];
+  if (J.modoJuego === 6) repartoRandomTotal(eq);
   // el veneno quita 5 en cada turno (pero no mata)
   for (const o of J.cucs) if (o.veneno && vivosDe(o.eq).includes(o)) {
     if (o.vida > 1) { const n = Math.min(o.veneno.d, o.vida - 1); o.vida -= n; rotulo('-' + n, o.x, o.y - ALTO_CUC - 14, { col: '#8fe36a', tam: 2, vida: 70, sube: 0.6 }); }
@@ -1393,8 +1417,8 @@ function dibujaMechaSel(eq) {
 //  Menús: título, configuración, elegir equipos, al azar y final
 // ---------------------------------------------------------------------
 const OPC_MODO = ['AL AZAR', 'ELIGIENDO POR TURNOS'];
-const MODOS_JUEGO = ['PROGRESIVO', 'NORMAL', 'A TOPE', 'ARMAGEDÓN', 'UNA SOLA ARMA'];
-const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'EL PRIMERO ELIGE UN ARMA Y TODOS JUEGAN SOLO CON ESA'];
+const MODOS_JUEGO = ['PROGRESIVO', 'NORMAL', 'A TOPE', 'ARMAGEDÓN', 'UNA SOLA ARMA', 'RANDOM', 'RANDOM TOTAL'];
+const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'EL PRIMERO ELIGE UN ARMA Y TODOS JUEGAN SOLO CON ESA', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR'];
 const nombreEsc = i => i === ESCENARIOS.length ? 'AL AZAR' : ESCENARIOS[i].nombre;
 const fondosMenu = {};
 function fondoMenu(id) { if (!fondosMenu[id]) { fondosMenu[id] = new Image(); fondosMenu[id].src = `fondos/${id}.jpg`; } return fondosMenu[id]; }
