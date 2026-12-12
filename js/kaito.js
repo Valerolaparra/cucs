@@ -5,7 +5,7 @@
 //     cupido) y donde aterriza revienta como un masclet. Muy fuerte.
 //   · KAME-HAME: bola de fuego amarilla en línea recta que agujerea todo hasta el borde del mapa
 //     y quita 50 a cada uno que toca. Muy fuerte.
-//   · CHINCHETAS: cinco chinchetas que se dispersan y se quedan en el suelo sin que se vean.
+//   · LEGOS (id 'chinchetas', antes eran chinchetas): cinco piezas que se dispersan y se quedan en el suelo sin que se vean.
 //     Quitan 5 al que le dan y 5 al que pisa una. Duran 10 turnos.
 // =====================================================================
 const KAITO_V = 5.2, KAITO_GIRO = 0.075, KAITO_TIEMPO = 720, KAITO_R = 210, KAITO_DAÑO = 100;   // la explosión, como la del masclet de 20 pavos
@@ -15,7 +15,7 @@ const CHINCHETA_DAÑO = 5, CHINCHETA_TURNOS = 10;
   const nuevas = [
     { id: 'kaito', nombre: 'ATAC DE KAITO', tipo: 'usa', municion: 1, desc: 'TE ENVUELVE UNA LLAMA ROJA Y SALES VOLANDO: TÚ GIRAS. DONDE ATERRIZAS REVIENTA COMO UN MASCLET DE 20 PAVOS. DISPARA PARA CAER YA.' },
     { id: 'kamehame', nombre: 'KAME-HAME', tipo: 'apunta', municion: 1, desc: 'UNA BOLA DE FUEGO AMARILLA EN LÍNEA RECTA. AGUJEREA TODO HASTA EL FINAL Y QUITA 50 A CADA UNO QUE PILLA.' },
-    { id: 'chinchetas', nombre: 'CHINCHETAS', tipo: 'carga', municion: 2, desc: 'CINCO CHINCHETAS QUE SE QUEDAN EN EL SUELO Y NO SE VEN. QUITAN 5 AL QUE PILLAN Y 5 AL QUE PISA UNA. DURAN 10 TURNOS.' },
+    { id: 'chinchetas', nombre: 'LEGOS', tipo: 'carga', municion: 2, desc: 'CINCO PIEZAS DE LEGO QUE SE QUEDAN EN EL SUELO Y NO SE VEN. QUITAN 5 AL QUE PILLAN Y 5 AL QUE PISA UNA. DURAN 10 TURNOS.' },
   ];
   for (const a of nuevas) { ARMAS.push(a); ARMA[a.id] = a; }
   Object.assign(SPEC_IMG, { kaito: { t: 28 }, kamehame: { t: 26 }, chinchetas: { t: 24 } });
@@ -196,15 +196,17 @@ Object.assign(OBJETOS, {
     },
     pincha(o, c) {
       daña(c, CHINCHETA_DAÑO);
-      rotulo('¡AY, UNA CHINCHETA!', c.x, c.y - ALTO_CUC - 30, { col: '#ffffff', tam: 1.5, vida: 60 });
+      rotulo(pick(['¡AY, UN LEGO!', '¡MI PIE!', '¡AAAY, LEGO!']), c.x, c.y - ALTO_CUC - 30, { col: '#ffffff', tam: 1.5, vida: 60 });
       tono(1500, 900, 0.1, 'square', 0.05);
       o.muerto = true;
     },
     dibuja(o) {
       if (o.puesta !== undefined) return;   // en el suelo no se ve
+      // una pieza de lego de 2x1 vista de lado: bloque con dos botones encima
       enMundo(o.x, o.y, () => {
-        g.fillStyle = '#c0c4c8'; g.fillRect(-0.6, 0, 1.2, 5);
-        elipse(0, 0, 3.4, 2.2, '#1a0f1f'); elipse(0, -0.3, 2.8, 1.7, o.col);
+        g.fillStyle = '#1a0f1f'; g.fillRect(-4.6, -2.6, 9.2, 5.6); g.fillRect(-3.6, -4.2, 2.8, 2); g.fillRect(0.8, -4.2, 2.8, 2);
+        g.fillStyle = o.col; g.fillRect(-4, -2, 8, 4.4); g.fillRect(-3, -3.6, 1.6, 1.8); g.fillRect(1.4, -3.6, 1.6, 1.8);
+        g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(-4, -2, 8, 0.8);
       }, o.rot);
     },
   },
