@@ -508,7 +508,7 @@ function municionInicial(a) {
   const m = J.modoJuego ?? 1;
   if (a.id === 'pasar' || a.id === 'toalla') return Infinity;
   if (m === 3 || m === 4) return Infinity;   // una sola arma: al principio están todas, hasta que el primero elige
-  if (m === 2) return a.especial || a.super ? 0 : a.municion === Infinity ? Infinity : Math.max(1, a.municion);   // a tope: cada uno su especial; las superdestructivas van saliendo
+  if (m === 2) return a.especial || a.super || DRAC_RONDA_TOPE[a.id] ? 0 : a.municion === Infinity ? Infinity : Math.max(1, a.municion);   // a tope: cada uno su especial; las superdestructivas van saliendo
   if (m === 0) return BASICAS_PROGRESIVO.includes(a.id) ? a.municion : 0;
   if (DRAC_RONDA[a.id]) return 0;   // las de bola de drac llegan más tarde, cada una en su ronda
   return nivelDe(a) === 'normal' && !esMedia(a) ? a.municion : 0;   // normal: al principio las flojitas; las demás y las superdestructivas salen más tarde
@@ -521,12 +521,15 @@ function ordenDesbloqueo() {
 }
 // En el modo normal todo eso llega por rondas (una ronda = un turno de cada equipo)
 // las superdestructivas no llegan por rondas: solo en las cajas, o cuando la partida ya lleva 15 minutos
-const ETAPAS_NORMAL = [{ ronda: 3, nivel: 'media' }, { ronda: 5, nivel: 'especial' }, { ronda: 9, nivel: 'fuerte' }, { minutos: 15, nivel: 'super' }];
-// en el modo normal las armas de la sección BOLA DE DRAC tardan más en salir: la ronda en que llega cada una
+const ETAPAS_NORMAL = [{ ronda: 4, nivel: 'media' }, { ronda: 7, nivel: 'especial' }, { ronda: 12, nivel: 'fuerte' }, { minutos: 20, nivel: 'super' }];
+// en el modo normal las armas de la sección BOLA DE DRAC salen casi al final: la ronda en que llega cada una
 // (la Força Universal es superdestructiva y sigue llegando con ellas)
-const DRAC_RONDA = { kinton: 3, basto: 3, mosdelsol: 6, triangle: 6, kaito: 12, kamehame: 12 };
-const MEDIA_DESDE = 4;   // en el modo normal, las normales que destrozan esto o más no están al principio del todo
-const esMedia = a => nivelDe(a) === 'normal' && (DESTRUCCION[a.id] ?? 0) >= MEDIA_DESDE;
+const DRAC_RONDA = { kinton: 15, basto: 15, mosdelsol: 15, triangle: 15, kaito: 17, kamehame: 17 };
+// en el modo a tope el núvol y el bastó están desde el principio y las otras llegan más tarde
+const DRAC_RONDA_TOPE = { mosdelsol: 3, triangle: 3, kaito: 5, kamehame: 5 };
+const MEDIA_DESDE = 3;
+const AL_PRINCIPIO = new Set(['coet', 'trodebac', 'cuerda', 'patinete', 'martillo', 'extintor', 'portales']);   // aunque destrocen 3 o más, están desde el principio   // en el modo normal, las normales que destrozan esto o más no están al principio del todo
+const esMedia = a => nivelDe(a) === 'normal' && (DESTRUCCION[a.id] ?? 0) >= MEDIA_DESDE && !AL_PRINCIPIO.has(a.id);
 // En el modo a tope las superdestructivas salen de una en una, una cada ronda, de menos a más bestia
 function etapasATope() {
   if ((J.modoJuego ?? 1) !== 2 || !J.equipos.length) return;
@@ -538,16 +541,20 @@ function etapasATope() {
     J.nueva = { id: a.id, t: 150 }; aviso(`¡SUPERDESTRUCTIVA: ${a.nombre}!`); titulo('¡SUPERDESTRUCTIVA!', '#ff3a3a', 4, 90);
   }
 }
+function etapasDrac() {
+  const m = J.modoJuego ?? 1, tabla = m === 1 ? DRAC_RONDA : m === 2 ? DRAC_RONDA_TOPE : null;
+  if (!tabla || !J.equipos.length) return;
+  const ronda = Math.floor(J.turnos / J.equipos.length);
+  if (J.dracPartida !== J.inicioPartida) { J.dracPartida = J.inicioPartida; J.dracDado = new Set(); }
+  const llegan = Object.keys(tabla).filter(id => ARMA[id] && !J.dracDado.has(id) && ronda >= tabla[id]);
+  for (const id of llegan) { J.dracDado.add(id); const a = ARMA[id]; for (const e of J.equipos) e.municion[id] = Math.max(e.municion[id] || 0, a.municion > 0 ? a.municion : 1); J.nueva = { id, t: 150 }; }
+  if (llegan.length) { aviso(`¡BOLA DE DRAC: ${llegan.map(id => ARMA[id].nombre).join(' Y ')}!`); titulo('¡BOLA DE DRAC!', '#ff9f1c', 4, 90); }
+}
 function etapasNormal() {
   if ((J.modoJuego ?? 1) !== 1 || !J.equipos.length) return;
   const ronda = Math.floor(J.turnos / J.equipos.length);
   const minutos = (J.t - (J.inicioPartida ?? J.t)) / 3600 * (PARAMS.has('reloj') ? +PARAMS.get('reloj') : 1);
   const llega = e => e.minutos != null ? minutos >= e.minutos : ronda >= e.ronda;
-  // las de bola de drac, cada una cuando le toca
-  if (J.dracPartida !== J.inicioPartida) { J.dracPartida = J.inicioPartida; J.dracDado = new Set(); }
-  const llegan = Object.keys(DRAC_RONDA).filter(id => ARMA[id] && !J.dracDado.has(id) && ronda >= DRAC_RONDA[id]);
-  for (const id of llegan) { J.dracDado.add(id); const a = ARMA[id]; for (const e of J.equipos) e.municion[id] = Math.max(e.municion[id] || 0, a.municion > 0 ? a.municion : 1); J.nueva = { id, t: 150 }; }
-  if (llegan.length) { aviso(`¡BOLA DE DRAC: ${llegan.map(id => ARMA[id].nombre).join(' Y ')}!`); titulo('¡BOLA DE DRAC!', '#ff9f1c', 4, 90); }
   while (J.etapa < ETAPAS_NORMAL.length && llega(ETAPAS_NORMAL[J.etapa])) {
     const n = ETAPAS_NORMAL[J.etapa++].nivel;
     if (n === 'especial') { J.especialesListos = true; aviso('¡YA SE PUEDEN USAR LAS ESPECIALES!'); titulo('¡ESPECIALES!', '#ffd23f', 4, 90); continue; }
@@ -638,7 +645,7 @@ function empiezaTurno() {
   J.cucs.forEach(reposa);
   J.diana = null;
   if ((J.modoJuego ?? 1) === 0 && J.turnos > 0) desbloquea();
-  etapasNormal(); etapasATope();
+  etapasNormal(); etapasATope(); etapasDrac();
   const vivos = J.equipos.filter(e => vivosDe(e).length);
   if (vivos.length <= 1) { acaba(vivos[0]); return; }
   do { J.turnoEq = (J.turnoEq + 1) % J.equipos.length; } while (!jugables(J.equipos[J.turnoEq]).length);   // un equipo con todos en cajas de Wallapop se salta el turno
