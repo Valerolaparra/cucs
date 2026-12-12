@@ -66,6 +66,10 @@ function rotulo(texto, x, y, op = {}) { J.rotulos.push({ texto, x, y, t: 0, vida
 // alcance de las explosiones sobre los personajes (un 20% más que el radio más medio personaje) y cómo cae su fuerza
 const ALCANCE_ONDA = 1.2;
 const caidaOnda = (d, alcance) => Math.pow(Math.max(0, 1 - d / alcance), 1.5);
+// cuánto empuja una explosión según su tamaño: las pequeñas como siempre, las grandes crecen mucho menos y con tope
+// (antes 2 + r/7 sin límite: el masclet lanzaba a 12.6 y el de 20 pavos a 32, se iban al otro lado del mapa)
+const EMPUJE_MAX = 11;
+const empujeOnda = r => Math.min(EMPUJE_MAX, 2 + Math.min(r, 40) / 7 + Math.max(0, r - 40) / 25);
 function explota(x, y, r, dano, op = {}) {
   J.explosion = { x, y, r, dano, empuje: op.empuje ?? 1 };   // para los objetos que reparten el daño por su cuenta (la caja de Wallapop)
   if (y > AGUA_Y + 6) { chapuzon(x, r); return; }
@@ -94,7 +98,7 @@ function explota(x, y, r, dano, op = {}) {
     const n = Math.min(op.tope ?? Infinity, Math.round(dano * f));
     if (n > 0) daña(c, n);
     const nx = (cx - x) / (d || 1), ny = (cy - y) / (d || 1);
-    const fuerza = (op.empuje ?? 1) * (2 + r / 7) * f;
+    const fuerza = (op.empuje ?? 1) * empujeOnda(r) * f;
     if (f > 0.03) empuja(c, nx * fuerza, ny * fuerza - 3.2 * f);
   }
   // los objetos también saltan, y las mierdas y masclets cercanos se disparan
