@@ -42,7 +42,7 @@ const PLANTA_MAX = 220, PLANTA_CRECE = 30;
 const TRAMPA_TURNOS = 2;     // turnos suyos que se pasa sin poder moverse
 const AMUNT_R = 120;
 const AVISPA_DAÑO = 12, AVISPERO_R = 120;
-const COMIDA_N = 16, COMIDA_ANCHO = 170, COMIDA_R = 30, COMIDA_DAÑO = 14;
+const COMIDA_N = 16, COMIDA_ANCHO = 170, COMIDA_R = 36, COMIDA_DAÑO = 25;   // 13-12-2026: más daño (antes 30 y 14)
 const KINTON_W = 96;
 const PERFORA_R = 38;
 
