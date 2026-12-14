@@ -151,7 +151,7 @@ function pasoRobo() {
   }
   const vivos = J.cucs.filter(vivoBola);
   for (const a of vivos) for (const b of vivos) {
-    if (a === b || a.eq === b.eq || !(b.eq.bolas || []).length) continue;
+    if (a === b || aliados(a.eq, b.eq) || !(b.eq.bolas || []).length) continue;
     if (Math.abs(a.x - b.x) > 26 || Math.abs(a.y - b.y) > ALTO_CUC * 0.8) continue;
     // roba el que está jugando, y si no, el que se mueve más deprisa
     const va = Math.hypot(a.vx || 0, a.vy || 0), vb = Math.hypot(b.vx || 0, b.vy || 0);

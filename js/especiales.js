@@ -197,7 +197,7 @@ const ESP = {
     return 'sigue';
   },
   alarma(c) {
-    for (const o of J.cucs) if (vivo(o) && o.eq !== c.eq && !o.invisible) {
+    for (const o of J.cucs) if (vivo(o) && !aliados(o.eq, c.eq) && !o.invisible) {
       daña(o, 5); empuja(o, rnd(-3, 3), rnd(-8, -6));
       rotulo(pick(['¡FUEGO!', '¡SOCORRO!', '¡AAAH!']), o.x, o.y - ALTO_CUC - 30, { tam: 1.5, col: '#ff7050', vida: 60 });
     }
@@ -333,7 +333,7 @@ Object.assign(OBJETOS, {
       for (const c of J.cucs) if (c !== o.dueño && vivo(c) && !c.invisible && Math.hypot(c.x - o.x, c.y - 30 - o.y) < o.r + 14) {
         if (!o.moto && (c.humoT || 0) < J.t) { c.humoT = J.t + 40; daña(c, 1); }   // el humo de la moto no: ese solo envenena (5 por turno)
         if (c.veneno) continue;
-        c.veneno = { d: 5, n: Infinity };
+        c.veneno = { autor: J.actual, d: 5, n: Infinity };
         rotulo('¡QUÉ PESTE!', c.x, c.y - ALTO_CUC - 30, { tam: 1.5, col: '#a8e06a', vida: 60 });
         tono(300, 150, 0.3, 'sawtooth', 0.05);
       }

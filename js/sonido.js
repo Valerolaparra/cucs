@@ -130,7 +130,7 @@ for (const t of Object.values(TEMAS)) {
 }
 
 const Musica = {
-  actual: null, paso: 0, siguiente: 0, activa: true,
+  actual: null, paso: 0, siguiente: 0, activa: (() => { try { return localStorage.getItem('cucs_musica') !== '0'; } catch { return true; } })(),
   toca(nombre) {
     if (this.actual === nombre) return;
     if (nombre !== 'himno' && !String(nombre).startsWith('ximo') && typeof Himno !== 'undefined' && Himno.suena()) { Himno.despues = nombre; return; }   // el himno suena entero; lo demás espera
@@ -140,7 +140,8 @@ const Musica = {
     if (AC) this.siguiente = AC.currentTime + 0.05;
   },
   para() { this.actual = null; },
-  alterna() { this.activa = !this.activa; },
+  alterna() { this.activa = !this.activa;
+    try { localStorage.setItem('cucs_musica', this.activa ? '1' : '0'); } catch {} },
   tick() {
     if (!AC || !this.actual || !this.activa) return;
     const tema = TEMAS[this.actual], dur = 60 / tema.bpm / 2;

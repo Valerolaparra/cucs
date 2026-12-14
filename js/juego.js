@@ -15,12 +15,13 @@ const EQUIPOS = [
   { nombre: 'NARANJAS', col: '#ff9f1c', osc: '#8a4a0a' },
 ];
 const DISPONIBLES = PERSONAJES.filter(p => SPR.personajes[p.id]);
+const CUCS_POR_EQUIPO = 4, VIDA_INICIAL = 100;
 const TIEMPO_TURNO = 45 * 60, TIEMPO_RETIRADA = 5 * 60;
 
 const J = {
   pantalla: 'titulo', frames: 0, t: 0,
   // configuración
-  nEquipos: 2, modo: 0, modoJuego: 1, escenario: 0, filaCfg: 0, gusano: (() => { try { return !!localStorage.getItem('cucs_gusano'); } catch (e) { return false; } })(),
+  parejas: false, mejorDeTres: false, nEquipos: 2, modo: 0, modoJuego: 1, escenario: 0, filaCfg: 0, gusano: (() => { try { return !!localStorage.getItem('cucs_gusano'); } catch (e) { return false; } })(),
   // partida
   cucs: [], equipos: [], obj: [], part: [], rotulos: [], destellos: [], trazas: [],
   viento: 0, temblor: 0, actual: null, fase: 'inicio', faseT: 0, reloj: 0, turnoEq: -1,
@@ -395,6 +396,7 @@ function fisicaCuc(c) {
   if (c.baila && c.t % 26 === 0) particula({ tipo: 'corazon', x: c.x + rnd(-14, 14), y: c.y - ALTO_CUC - 6, vx: rnd(-0.4, 0.4), vy: -0.8, r: 2.5, vida: 45, col: pick(['#ff6fb5', '#ffd23f', '#4da6ff']) });
   if (c.estado === 'ahogado') { c.y += 0.5; c.t2 = (c.t2 || 0) + 1; if (c.t2 > 90) { c.estado = 'muerto'; } return; }
   if (c.y > AGUA_Y + 8) {
+    anotaDaño(c, c.vida);
     c.estado = 'ahogado'; c.vida = 0; c.vx = c.vy = 0; chapuzon(c.x, 30);
     rotulo('¡AL AGUA!', c.x, AGUA_Y - 60, { tam: 2, col: '#bfefff', vida: 80 });
     habla(c, pick(FRASES.agua), true, AGUA_Y - 100);
@@ -483,28 +485,53 @@ function fisicaCuc(c) {
 //  Empezar partida
 // ---------------------------------------------------------------------
 function nuevoCuc(p, eq) {
-  return { p, id: p.id, eq, x: 0, y: 0, vx: 0, vy: 0, dir: 1, vida: 100, vidaVista: 100, estado: 'aire', angulo: -25, t: 0, fase: Math.floor(Math.random() * 60),
+  return { p, id: p.id, eq, x: 0, y: 0, vx: 0, vy: 0, dir: 1, vida: VIDA_INICIAL, vidaVista: VIDA_INICIAL, puntos: { rival: 0, bajas: 0, propio: 0, amigo: 0 }, estado: 'aire', angulo: -25, t: 0, fase: Math.floor(Math.random() * 60),
     rot: 0, giro: 0, accion: null, dañoTurno: 0, andando: false, giroT: 0, oculto: 0 };
 }
-// Sitios donde poner a los personajes (y las mierdas): primero los que tienen el cielo abierto encima,
-// luego los que tienen mucho hueco por arriba y solo si no queda otra los de dentro de cuevas y túneles,
-// que cuesta mucho salir de ahí
-function sitiosLibres(n) {
-  const cands = [];
-  for (let x = 120; x < MW - 120; x += 6) {
-    let libre = 0, cielo = true;
-    for (let y = 40; y < AGUA_Y - 20; y++) {
-      if (!Terreno.solido(x, y)) libre++;
-      else { if (libre > ALTO_CUC + 20 && !chocaCuerpo(x, y - 1) && pisa(x, y - 1)) cands.push([x, y - 1, cielo ? 0 : libre > 220 ? 1 : 2]); libre = 0; cielo = false; }
+// Se buscan apoyos con suficiente terreno bajo los pies y espacio para caer sin rozar el techo.
+function sitiosLibres(n, azar) {
+  const candidatos = [];
+  const alturas = Terreno.alturas;
+  const porAltura = alturas.map(() => 0);
+  for (let x = 70; x < MW - 70; x += 8) {
+    let aire = 0, cielo = true;
+    for (let y = 16; y < AGUA_Y - 70; y++) {
+      if (!Terreno.solido(x, y)) { aire++; continue; }
+      if (aire >= ALTO_CUC + 38 &&
+          [-14, 0, 14].every(dx => Terreno.solido(x + dx, y + 10) && Terreno.solido(x + dx, y + 22))) {
+        const pie = y - 1;
+        let despejado = !chocaCuerpo(x, pie);
+        for (let yy = pie - 8; despejado && yy >= pie - ALTO_CUC - 36; yy -= 4) {
+          if (Terreno.solido(x - 9, yy) || Terreno.solido(x + 9, yy)) { despejado = false; break; }
+        }
+        if (despejado) {
+          const altura = alturas.findIndex(yNivel => Math.abs(yNivel - pie) < 55 * Terreno.escala);
+          if (!alturas.length || altura >= 0) candidatos.push({ x, y: pie, altura, cielo, distancia: Infinity, desempate: azar() * 18 });
+        }
+      }
+      aire = 0; cielo = false;
     }
   }
-  const elegidos = [];
-  for (const nivel of [0, 1, 2]) for (const c of baraja(cands.filter(c => c[2] === nivel))) {
-    if (elegidos.length >= n) break;
-    if (elegidos.every(e => Math.hypot(e[0] - c[0], e[1] - c[1]) > 90)) elegidos.push(c);
+  const puestos = [];
+  // Prioridad al cielo abierto y a los puntos alejados de los que ya se han elegido.
+  while (puestos.length < n) {
+    let mejor = null, valor = -Infinity;
+    let menorOcupacion = Infinity;
+    for (const c of candidatos) {
+      if (c.distancia < 76) continue;
+      const ocupacion = porAltura[c.altura] ?? 0;
+      if (ocupacion > menorOcupacion) continue;
+      const puntuacion = Math.min(410, c.distancia) + (c.cielo ? 170 : 0) + c.desempate;
+      if (ocupacion < menorOcupacion || puntuacion > valor) {
+        mejor = c; valor = puntuacion; menorOcupacion = ocupacion;
+      }
+    }
+    if (!mejor) break;
+    puestos.push(mejor);
+    if (mejor.altura >= 0) porAltura[mejor.altura]++;
+    for (const c of candidatos) c.distancia = Math.min(c.distancia, Math.hypot(c.x - mejor.x, c.y - mejor.y));
   }
-  while (elegidos.length < n) elegidos.push(pick(cands) || [MW / 2, 100]);
-  return elegidos;
+  return puestos;
 }
 // Los modos de juego: progresivo (empieza con lo básico y cada turno aparece un arma), normal, a tope y armagedón
 const BASICAS_PROGRESIVO = ['coet', 'trodebac', 'escopeta', 'punyo', 'patada', 'boladrac', 'pasar', 'toalla'];
@@ -602,36 +629,74 @@ function desbloquea() {
   J.nueva = { id, t: 150 };
   aviso(`¡NUEVA ARMA: ${a.nombre}!`);
 }
-// el mapa: escenario, tamaño (entre la mitad y vez y media del de siempre) y forma
+// El mapa combina el escenario, la escala y la forma del terreno.
 function generaMapa() {
-  const esc = ESCENARIOS[J.escenario === ESCENARIOS.length ? Math.floor(Math.random() * ESCENARIOS.length) : J.escenario];
-  Terreno.tamaño(PARAMS.has('tamano') ? +PARAMS.get('tamano') : PARAMS.has('semilla') ? 1 : rnd(0.5, 1.5));
-  Terreno.genera(esc, PARAMS.has('semilla') ? +PARAMS.get('semilla') : Math.floor(Math.random() * 1e9));
+  const fija = PARAMS.has('semilla');
+  const inicial = fija ? +PARAMS.get('semilla') : Math.floor(Math.random() * 1e9);
+  const azar = semillaAzar(inicial);
+  const esc = ESCENARIOS[J.escenario === ESCENARIOS.length ? Math.floor(azar() * ESCENARIOS.length) : J.escenario];
+  const n = J.cucs.length;
+  const tamañoMinimo = lerp(0.61, 1.08, clamp((n - 4) / 20, 0, 1));
+  let sitios;
+  for (let intento = 0; intento < 3; intento++) {
+    const reserva = intento === 2;
+    const normal = fija ? 1 : azar() < (n >= 16 ? 0.4 : 0.24) ? lerp(1.5, 1.8, azar()) : lerp(tamañoMinimo, 1.45, azar());
+    let tamaño = PARAMS.has('tamano') ? +PARAMS.get('tamano') : normal;
+    if (reserva) tamaño = 1.25;
+    else if (intento === 1 && !fija && !PARAMS.has('tamano')) tamaño = Math.max(1.24, tamaño);
+    Terreno.tamaño(tamaño);
+    Terreno.genera(esc, intento === 0 ? inicial : Math.floor(azar() * 1e9), {
+      evitar: fija ? null : J.ultimaPlantilla, reserva,
+    });
+    sitios = sitiosLibres(n + 4, azar);
+    const alturasOcupadas = new Set(sitios.slice(0, n).map(p => p.altura));
+    if (sitios.length >= n && alturasOcupadas.size >= Terreno.alturas.length) break;
+  }
+  J.ultimaPlantilla = Terreno.plantilla;
   if (!J.fondo || !J.fondo.src.endsWith(`fondos/${esc.id}.jpg`)) { J.fondo = new Image(); J.fondo.src = `fondos/${esc.id}.jpg`; J.fondoListo = null; }
   J.esc = esc;
+  colocaCucs(sitios);
   return esc;
 }
-// pone a los cucs (y unas mierdas de perro) en sitios libres del mapa
-function colocaCucs() {
-  const sitios = sitiosLibres(J.cucs.length);
-  baraja(J.cucs).forEach((c, i) => { [c.x, c.y] = sitios[i]; c.y -= 30; c.dir = c.x < MW / 2 ? 1 : -1; c.vx = c.vy = 0; c.estado = 'aire'; c.cima = c.y; });
-  J.obj = [];
-  for (const [x, y] of sitiosLibres(J.cucs.length + 12).filter(([x, y]) => J.cucs.every(c => Math.hypot(c.x - x, c.y - y) > 80)).slice(0, 4)) J.obj.push({ tipo: 'mierda', x, y: y - 4, vx: 0, vy: 0, r: 4, fisica: true, t: 61, mecha: 0 });
+function colocaCucs(sitios) {
+  // En los mapas escalonados el reparto alterna equipos dentro de cada nivel.
+  const puestos = sitios.slice(0, J.cucs.length);
+  puestos.sort((a, b) => a.altura - b.altura || a.x - b.x);
+  const equipos = baraja(J.equipos);
+  if (Terreno.alturas.length) {
+    puestos.forEach((p, i) => coloca(equipos[i % equipos.length].cucs[Math.floor(i / equipos.length)], p));
+  } else for (let i = 0; i < puestos.length; i += equipos.length) {
+    const franja = puestos.slice(i, i + equipos.length).sort((a, b) => a.y - b.y);
+    franja.forEach((p, k) => coloca(equipos[(k + i / equipos.length) % equipos.length].cucs[i / equipos.length], p));
+  }
+  function coloca(c, {x, y}) {
+    Object.assign(c, { x, y: y - 24, dir: x < MW / 2 ? 1 : -1, vx: 0, vy: 0, estado: 'aire', cima: y - 24 });
+  }
+  J.obj = sitios.slice(J.cucs.length).map(({x,y}) =>
+    ({ tipo: 'mierda', x, y: y - 4, vx: 0, vy: 0, r: 4, fisica: true, t: 61, mecha: 0 }));
 }
-// otro mapa distinto (en la pantalla de elegir mapa)
 function otroMapa() {
-  generaMapa(); colocaCucs();
+  generaMapa();
   Object.assign(J, { part: [], rotulos: [], destellos: [], trazas: [] });
   J.cam = { x: MW / 2, y: MH / 2, z: 1 };
 }
-function empiezaPartida(equipos) {
-  const esc = generaMapa();
-  J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, cucs: [], sig: 0, arma: 'coet',
+function empiezaPartida(equipos, revancha = false) {
+  if (!revancha) {
+    J.enParejas = J.parejas && equipos.length === 4;
+    J.enSerie = J.mejorDeTres;
+    J.victorias = Array(J.enParejas ? 2 : equipos.length).fill(0);
+    J.finSerie = false;
+  }
+  J.plantillas = equipos.map(lista => lista.slice());
+  Object.assign(J, { jugada: null, confirmar: false, parada: 0, temblor: 0, aviso: null,
+    titulo: null, foco: null, manchas: null, azul: null, alarma: 0, perreo: 0, muriendo: null, manual: 0 });
+  Video.reinicia();
+  J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, bando: J.enParejas ? i % 2 : i, cucs: [], sig: 0, arma: 'coet',
     municion: Object.fromEntries(ARMAS.map(a => [a.id, municionInicial(a)])) }));
   J.armaUnica = null; J.menuUnicaAbierto = false; J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.inicioPartida = J.t; J.especialesListos = (J.modoJuego ?? 1) >= 2;
   J.cucs = [];
   J.equipos.forEach((eq, i) => equipos[i].forEach(p => { const c = nuevoCuc(p, eq); eq.cucs.push(c); J.cucs.push(c); hoja(p.id); }));
-  colocaCucs();   // con unas cuantas mierdas de perro por el suelo, para animar
+  const esc = generaMapa();
   Object.assign(J, { part: [], rotulos: [], destellos: [], trazas: [], turnoEq: Math.floor(Math.random() * J.equipos.length) - 1,
     pantalla: 'partida', fase: PARAMS.has('demo') && !PARAMS.has('mapa') ? 'espera' : 'mapa', faseT: 0, actual: null, menuArmas: false, cursor: null, pausa: false, carga: null, esc });
   J.cam = { x: MW / 2, y: MH / 2, z: 1 }; J.fondoListo = null;
@@ -659,6 +724,9 @@ function reposa(c) {
   if (c.estado === 'suelo') c.cima = undefined;
 }
 const vivosDe = eq => eq.cucs.filter(c => c.estado !== 'muerto' && c.estado !== 'ahogado' && c.vida > 0);
+const nombrePareja = bando => bando === 0 ? 'ROJOS Y VERDES' : 'AZULES Y AMARILLOS';
+const aliados = (a, b) => a === b || (a.bando !== undefined && a.bando === b.bando);
+const bandosVivos = () => [...new Set(J.equipos.filter(e => vivosDe(e).length).map(e => e.bando))];
 const jugables = eq => vivosDe(eq).filter(c => !c.enviado);
 function empiezaTurno() {
   // los envíos de Wallapop llegan 3 turnos después (mientras, el que se ha enviado espera metido en la caja)
@@ -676,8 +744,11 @@ function empiezaTurno() {
   J.diana = null;
   if ((J.modoJuego ?? 1) === 0 && J.turnos > 0) desbloquea();
   etapasNormal(); etapasATope(); etapasDrac();
-  const vivos = J.equipos.filter(e => vivosDe(e).length);
-  if (vivos.length <= 1) { acaba(vivos[0]); return; }
+  const vivos = bandosVivos();
+  if (vivos.length <= 1) {
+    acaba(J.equipos.find(e => e.bando === vivos[0] && vivosDe(e).length));
+    return;
+  }
   do { J.turnoEq = (J.turnoEq + 1) % J.equipos.length; } while (!jugables(J.equipos[J.turnoEq]).length);   // un equipo con todos en cajas de Wallapop se salta el turno
   // pantallazo azul: este equipo se lo salta
   if (J.equipos[J.turnoEq].pantallazo) {
@@ -688,12 +759,14 @@ function empiezaTurno() {
   if (J.modoJuego === 6) repartoRandomTotal(eq);
   // el veneno quita 5 en cada turno (pero no mata)
   for (const o of J.cucs) if (o.veneno && vivosDe(o.eq).includes(o)) {
-    if (o.vida > 1) { const n = Math.min(o.veneno.d, o.vida - 1); o.vida -= n; rotulo('-' + n, o.x, o.y - ALTO_CUC - 14, { col: '#8fe36a', tam: 2, vida: 70, sube: 0.6 }); }
+    if (o.vida > 1) { const n = Math.min(o.veneno.d, o.vida - 1); if (o.veneno.autor) puntua(o.veneno.autor, o, n); o.vida -= n; rotulo('-' + n, o.x, o.y - ALTO_CUC - 14, { col: '#8fe36a', tam: 2, vida: 70, sube: 0.6 }); }
     if (--o.veneno.n <= 0) o.veneno = null;
   }
   J.turnos = (J.turnos || 0) + 1; J.cajaTurno = false;
   if (J.turnos % 8 === 0 && !J.obj.some(o => o.tipo === 'ximo' && !o.muerto)) Musica.toca(pick(PELEAS.filter(t => t !== Musica.actual)));
   let c; do { c = eq.cucs[eq.sig % eq.cucs.length]; eq.sig++; } while (!(c.vida > 0 && c.estado !== 'muerto' && c.estado !== 'ahogado' && !c.enviado));
+  J.jugada = { daño: 0, rival: 0, tiro: false, lenta: 0 };
+  Video.reinicia();
   J.actual = c; J.foco = null; J.focoSuelta = false;
   if (c.invisible) { c.invisible = false; rotulo('¡AQUÍ ESTOY!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#ffffff', vida: 60 }); }
   // estados que trae de turnos anteriores
@@ -713,6 +786,10 @@ function empiezaTurno() {
   SONIDO.ok();
 }
 function acaba(eq) {
+  if (J.pantalla === 'fin') return;
+  if (eq) J.victorias[eq.bando]++;
+  J.finSerie = J.enSerie && !!eq && J.victorias[eq.bando] >= 2;
+  Video.libera();
   J.pantalla = 'fin'; J.ganador = eq || null; J.t = 0;
   Musica.toca('victoria');
   if (eq) { const v = vivosDe(eq); if (v.length) J.actual = v[0]; }
@@ -726,13 +803,23 @@ function todoQuieto() {
 //  Paso de la partida
 // ---------------------------------------------------------------------
 function pasoPartida() {
-  if (Entrada.pulsa('pausa') && !J.menuArmas && !J.cursor) { J.pausa = !J.pausa; SONIDO.menu(); }
   if (J.pausa) {
-    if (Entrada.pulsa('aceptar') && !Entrada.pulsa('pausa')) J.pausa = false;
-    if (Entrada.pulsa('salto') && Entrada.control !== 'teclado') { J.pantalla = 'titulo'; Musica.toca('titulo'); }
-    if (teclasToque.has('KeyX') || Entrada.pulsa('atras')) { J.pantalla = 'titulo'; Musica.toca('titulo'); }
+    if (J.confirmar) {
+      if (Entrada.pulsa('fuego')) { Video.libera(); J.pantalla = 'titulo'; Musica.toca('titulo'); }
+      else if (Entrada.pulsa('volver') || Entrada.pulsa('pausa') || Entrada.pulsa('salir')) J.confirmar = false;
+    } else if (Entrada.pulsa('salir') || Entrada.pulsa('atras') || (Entrada.pulsa('volver') && !Entrada.pulsa('pausa'))) J.confirmar = true;
+    else if (Entrada.pulsa('aceptar') || Entrada.pulsa('pausa')) J.pausa = false;
     return;
   }
+  if (Entrada.pulsa('pausa') && !J.menuArmas && !J.cursor) { J.pausa = true; SONIDO.menu(); return; }
+  if (J.fase === 'resumen') {
+    J.faseT++;
+    if (J.faseT >= Video.duracion() + 85 || (J.faseT > 12 && Entrada.pulsa('fuego'))) {
+      J.fase = 'muertes'; J.faseT = 0;
+    }
+    return;
+  }
+  if (J.jugada?.lenta > 0 && --J.jugada.lenta % 2) return;
   if (J.parada > 0) { J.parada--; pasoCamara(); return; }
   J.t++; J.faseT++;
   const c = J.actual;
@@ -749,6 +836,10 @@ function pasoPartida() {
   J.trazas.forEach(d => d.t++); J.trazas = J.trazas.filter(d => d.t < 10);
   pasoCamara();
 
+  if (J.jugada && !J.jugada.final && J.jugada.daño && bandosVivos().length <= 1) {
+    J.jugada.final = true;
+    J.jugada.lenta = 100;
+  }
   switch (J.fase) {
     case 'mapa':   // antes de empezar: se ve el mapa entero y se puede pedir otro
       if (J.faseT > 20 && Entrada.pulsa('salto')) { otroMapa(); J.faseT = 0; SONIDO.menu(); }
@@ -759,6 +850,7 @@ function pasoPartida() {
       if (J.faseT > 70 || (J.faseT > 15 && (Entrada.pulsa('fuego') || Entrada.pulsa('izq') || Entrada.pulsa('der') || Entrada.pulsa('salto') || Entrada.pulsa('armas')))) { J.fase = 'turno'; J.faseT = 0; Entrada.limpia(); if (Math.random() < 0.6) habla(J.actual, pick(frasesDe(J.actual))); }
       break;
     case 'turno':
+      if (J.reloj <= 300 && J.reloj > 0 && J.reloj % 60 === 0) tono(880, 1100, 0.1, 'sine', 0.12);
       J.reloj--;   // el tiempo corre también mientras se elige arma
       if (J.reloj <= 0 || J.acabaTurno) { J.fase = 'espera'; J.faseT = 0; J.menuArmas = false; J.mechaSel = null; J.cursor = null; J.carga = null; if (c.estado === 'vuela' || c.estado === 'cava') c.estado = 'aire'; }
       break;
@@ -786,12 +878,21 @@ function pasoPartida() {
         }
         J.cucs.filter(o => o.estado === 'ahogado' || (o.vida <= 0 && o.estado === 'muerto')).forEach(() => {});
         if (!J.muriendo) {
+          const j = J.jugada;
+          if (j && !j.cerrada) {
+            j.cerrada = true;
+            if (j.daño || j.tiro) {
+              j.burla = !j.rival && j.tiro ? pick(['¡EL AIRE HA PEDIDO LA BAJA!', '¡A LA PRÓXIMA ABRE LOS OJOS!', '¡CASI LE DAS AL MAPA!']) : '';
+              J.fase = 'resumen'; J.faseT = 0; break;
+            }
+          }
           // a veces cae una caja antes del turno siguiente
           if (!J.cajaTurno) { J.cajaTurno = true; if ((Math.random() < 0.5 || PARAMS.has('cajas')) && J.obj.filter(o => o.tipo === 'caja').length < 5) { J.foco = null; soltarCaja(); J.fase = 'espera'; J.faseT = 0; break; } }
           empiezaTurno(); break;
         }
         J.faseT = 0;
       }
+      if (J.faseT === 32 && J.jugada?.final && !J.cucs.some(o => o !== J.muriendo && o.vida <= 0 && !['muerto', 'ahogado'].includes(o.estado))) J.jugada.lenta = 56;
       if (J.faseT === 45) {
         const m = J.muriendo;
         m.estado = 'muerto';
@@ -950,7 +1051,7 @@ function controles(c) {
     case 'accion':
       if (ESP[arma.id]) { gasta(c, arma.id); tras(c, ESP[arma.id](c)); break; }
       if (arma.id === 'pasar') { J.fase = 'espera'; J.faseT = 0; aviso('PASA'); }
-      if (arma.id === 'toalla') { for (const o of eq.cucs) if (o.vida > 0) { o.vida = 0; } J.fase = 'espera'; J.faseT = 0; aviso(`LOS ${eq.nombre} SE RINDEN`); }
+      if (arma.id === 'toalla') { J.jugada.rendicion = true; for (const o of eq.cucs) if (o.vida > 0) { o.vida = 0; } J.fase = 'espera'; J.faseT = 0; aviso(`LOS ${eq.nombre} SE RINDEN`); }
       break;
     case 'pronto': aviso('PRÓXIMAMENTE'); break;
   }
@@ -963,6 +1064,7 @@ function fijaArmaUnica(id) {
   titulo(`¡SOLO ${ARMA[id].nombre}!`, DEGRADADO.oro, 4, 140);
 }
 function tras(c, r) {
+  if (J.jugada && ['carga', 'apunta', 'directo'].includes(armaDe(c).tipo)) J.jugada.tiro = true;
   if (r === 'otra' || r === 'sigue') return;
   if (r === 'espera') { J.fase = 'espera'; J.faseT = 0; return; }
   if (r === 'carro') { J.fase = 'control'; return; }
@@ -1197,6 +1299,11 @@ function dibujaPartida() {
   if (J.menuArmas) dibujaMenuArmas();
   if (J.pausa) {
     g.fillStyle = 'rgba(8,6,14,.7)'; g.fillRect(0, 0, PW, PH);
+    if (J.confirmar) {
+      txt('¿ABANDONAR LA PARTIDA?', PW / 2, PH * 0.4, { tam: 2, col: DEGRADADO.oro, alinea: 'centro' });
+      txt({ teclado: 'ESPACIO SALIR · ESC CANCELAR', mando: 'A SALIR · B CANCELAR', tactil: 'DISPARA SALIR · SALTA CANCELAR' }[Entrada.control], PW / 2, PH * 0.55, { alinea: 'centro' });
+      return;
+    }
     txt('PAUSA', PW / 2, PH / 2 - 30 * U, { tam: 4, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
     const ayuda = { teclado: 'ESPACIO SEGUIR · X SALIR AL MENÚ', mando: 'A SEGUIR · B SALIR AL MENÚ', tactil: 'DISPARA SEGUIR · SALTA SALIR AL MENÚ' }[Entrada.control];
     txt(ayuda, PW / 2, PH / 2 - 4 * U, { col: '#ffe066', alinea: 'centro' });
@@ -1306,7 +1413,10 @@ function dibujaMarcador() {
     const ayuda = { teclado: 'ESPACIO: ¡A JUGAR! · ENTER: OTRO MAPA', mando: 'A: ¡A JUGAR! · B: OTRO MAPA' }[ctrl] || 'DISPARA: ¡A JUGAR! · SALTA: OTRO MAPA';
     const w = Math.max(anchoTxt(ayuda) + 30 * U, 300 * U);
     caja(PW / 2 - w / 2, 8 * U, w, 40 * U, 'rgba(12,8,20,.82)', '#ffd23f');
-    txt(`¿JUGAMOS EN ESTE MAPA? ${sp < 80 ? 'ES PEQUEÑO' : sp > 120 ? 'ES GRANDE' : 'ES MEDIANO'}`, PW / 2, 13 * U, { tam: 1.5, col: DEGRADADO.oro, alinea: 'centro' });
+    const tamaño = sp >= 150 ? 'MUY GRANDE' : sp > 120 ? 'GRANDE' : sp < 80 ? 'PEQUEÑO' : 'MEDIANO';
+    const nombre = MAPAS_CON_ALTURAS[Terreno.plantilla]?.nombre || 'MAPA';
+    txt(nombre + ' · ' + tamaño, PW / 2, 13 * U, { tam: 1.5, col: DEGRADADO.oro, alinea: 'centro' });
+    if (J.enParejas) txt('P1 ROJOS + VERDES  ·  P2 AZULES + AMARILLOS', PW / 2, 53 * U, { col: '#ffffff', alinea: 'centro', sombra: true });
     txt(ayuda, PW / 2, 32 * U, { col: '#ffffff', alinea: 'centro' });
   }
   // nombre del turno
@@ -1341,10 +1451,10 @@ function dibujaMarcador() {
   for (const e of eqs) {
     const vida = e.cucs.reduce((s, o) => s + Math.max(0, Math.round(o.vidaVista)), 0);
     const x = PW / 2 - bw / 2;
-    txt(e.nombre, x - 4 * U, y + 1 * U, { col: e.col, alinea: 'der' });
+    txt(J.enParejas ? e.nombre + ' · P' + (e.bando + 1) : e.nombre, x - 4 * U, y + 1 * U, { col: e.col, alinea: 'der' });
     g.fillStyle = 'rgba(10,6,16,.7)'; g.fillRect(x, y, bw, bh);
     // la barra del equipo es la suma de todos, partida en un trozo por personaje
-    { let px = x + U; const ancho = bw - 2 * U, maxi = Math.max(100 * e.cucs.length, vida);
+    { let px = x + U; const ancho = bw - 2 * U, maxi = Math.max(VIDA_INICIAL * e.cucs.length, vida);
       e.cucs.forEach((o, i) => {
         const w = ancho * Math.max(0, Math.round(o.vidaVista)) / maxi;
         if (w <= 0) return;
@@ -1426,6 +1536,115 @@ const OPC_MODO = ['AL AZAR', 'ELIGIENDO POR TURNOS'];
 const MODOS_JUEGO = ['PROGRESIVO', 'NORMAL', 'A TOPE', 'ARMAGEDÓN', 'UNA SOLA ARMA', 'RANDOM', 'RANDOM TOTAL'];
 const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'EL PRIMERO ELIGE UN ARMA Y TODOS JUEGAN SOLO CON ESA', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR'];
 const nombreEsc = i => i === ESCENARIOS.length ? 'AL AZAR' : ESCENARIOS[i].nombre;
+const equiposPartida = () => J.parejas ? 4 : J.mejorDeTres ? 2 : J.nEquipos;
+const FILA_JUGAR = 7;
+const limitesCfg = { nEquipos: [2, EQUIPOS.length], modo: [0, 1], modoJuego: [0, MODOS_JUEGO.length - 1], escenario: [0, ESCENARIOS.length] };
+function guardaConfig() {
+  const cfg = { parejas: J.parejas, mejorDeTres: J.mejorDeTres };
+  for (const k in limitesCfg) cfg[k] = J[k];
+  try { localStorage.setItem('cucs_config', JSON.stringify(cfg)); } catch {}
+}
+try {
+  const cfg = JSON.parse(localStorage.getItem('cucs_config') || '{}');
+  for (const [k, [min, max]] of Object.entries(limitesCfg)) {
+    if (Number.isInteger(cfg[k]) && cfg[k] >= min && cfg[k] <= max) J[k] = cfg[k];
+  }
+  J.parejas = cfg.parejas === true;
+  J.mejorDeTres = cfg.mejorDeTres === true;
+} catch {}
+
+function pausaAutomatica() {
+  teclasAbajo.clear(); teclasToque.clear(); Entrada.tactil.clear(); Entrada.toques.clear();
+  if (J.pantalla === 'partida' && !J.menuArmas && !J.pausa) {
+    J.pausa = true;
+    J.carga = null;
+  }
+}
+addEventListener('blur', pausaAutomatica);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pausaAutomatica(); });
+
+// Las caídas, explosiones en cadena y ahogamientos cuentan para el turno que los provoca.
+function anotaDaño(c, cantidad) {
+  const j = J.jugada, autor = J.actual;
+  if (!autor || !j || j.cerrada || j.rendicion || c.vida <= 0 || J.pantalla !== 'partida') return;
+  const n = Math.min(c.vida, cantidad);
+  j.daño += n;
+  if (!aliados(c.eq, autor.eq)) j.rival += n;
+  if (j.daño >= 200 && !j.hasta) j.hasta = J.t + 65;
+  puntua(autor, c, n);
+}
+function puntua(autor, c, n) {
+  const p = autor.puntos;
+  if (c === autor) p.propio += n;
+  else if (aliados(c.eq, autor.eq)) p.amigo += n;
+  else {
+    p.rival += n;
+    if (n === c.vida) p.bajas++;
+  }
+}
+
+// Búfer circular de tres segundos a 12 imágenes por segundo. Nunca se vuelve a simular la jugada.
+const Video = {
+  cuadros: [], pos: 0, cantidad: 0, ultimo: -Infinity,
+  reinicia() { this.pos = this.cantidad = 0; this.ultimo = -Infinity; },
+  libera() { this.reinicia(); this.cuadros.length = 0; },
+  graba() {
+    if (J.t - this.ultimo < 5 || J.t > (J.jugada.hasta ?? Infinity) || J.fase === 'inicio') return;
+    this.ultimo = J.t;
+    let f = this.cuadros[this.pos];
+    if (!f) {
+      f = document.createElement('canvas');
+      f.width = 480; f.height = Math.min(300, Math.round(480 * PH / PW));
+      this.cuadros[this.pos] = f;
+    }
+    f.getContext('2d').drawImage(cv, 0, 0, f.width, f.height);
+    this.pos = (this.pos + 1) % 36;
+    this.cantidad = Math.min(36, this.cantidad + 1);
+  },
+  duracion() { return J.jugada.hasta ? this.cantidad * 6 : 0; },
+  muestra() {
+    const j = J.jugada, rep = J.faseT < this.duracion();
+    if (rep) {
+      const i = (this.pos + 36 - this.cantidad + Math.floor(J.faseT / 6)) % 36;
+      g.drawImage(this.cuadros[i], 0, 0, PW, PH);
+    }
+    const y = PH * (rep ? 0.13 : 0.39);
+    caja(PW * 0.19, y, PW * 0.62, 44 * U, 'rgba(12,8,20,.91)', J.actual.eq.col);
+    txt((rep ? 'REPETICIÓN' : 'DAÑO DEL TURNO') + ' · ' + Math.round(j.daño) + ' PV', PW / 2, y + 6 * U,
+      { tam: 1.7, col: DEGRADADO.oro, alinea: 'centro' });
+    txt(rep ? PULSA() + ' PARA OMITIR' : j.burla || ('A RIVALES ' + Math.round(j.rival) + ' · AL EQUIPO ' + Math.round(j.daño - j.rival)),
+      PW / 2, y + 27 * U, { alinea: 'centro', col: '#ffffff' });
+  }
+};
+
+function resultados() {
+  const e = J.ganador;
+  const centro = (texto, y, tam, col) => txt(texto, PW / 2, PH * y, { tam, col, alinea: 'centro', sombra: true });
+  caja(PW * 0.11, PH * 0.06, PW * 0.78, PH * 0.85, 'rgba(12,8,20,.94)', e?.col || '#ddd');
+  const titulo = !e ? '¡EMPATE!' : J.finSerie ? '¡GANAN LA SERIE!' : J.enParejas ? '¡GANA LA PAREJA ' + (e.bando + 1) + '!' : '¡GANAN LOS ' + e.nombre + '!';
+  centro(titulo, 0.1, 2.5, DEGRADADO.oro);
+  if (e) centro(J.enParejas ? nombrePareja(e.bando) : J.finSerie ? e.nombre : vivosDe(e).map(c => c.p.nombre).join(' · '), 0.21, 1, e.col);
+  J.victorias.forEach((victorias, i) => {
+    const n = J.victorias.length, columnas = n > 4 ? 3 : n;
+    const fila = Math.floor(i / columnas), enFila = Math.min(columnas, n - fila * columnas);
+    const x = PW * (0.13 + 0.74 * (i % columnas + 0.5) / enFila);
+    const nombre = J.enParejas ? nombrePareja(i) : EQUIPOS[i].nombre;
+    txt(nombre + ' ' + victorias, x, PH * (n > 4 ? 0.275 + fila * 0.055 : 0.3), { alinea: 'centro', col: EQUIPOS[i].col });
+  });
+  const premios = [['DAÑO RIVAL', 'rival'], ['BAJAS RIVALES', 'bajas'], ['MÁS TORPE · DAÑO PROPIO', 'propio'], ['DAÑO A COMPAÑEROS', 'amigo']];
+  premios.forEach(([nombre, k], i) => {
+    const c = J.cucs.reduce((a, b) => a.puntos[k] >= b.puntos[k] ? a : b);
+    const y = PH * (0.41 + i * 0.085), n = Math.round(c.puntos[k]);
+    txt(nombre, PW * 0.18, y, { col: '#c8c8e0' });
+    txt(n ? c.p.nombre + ' · ' + n : '-', PW * 0.82, y, { alinea: 'der', col: n ? c.eq.col : '#888' });
+  });
+  if (J.t > 45) {
+    const accion = J.finSerie ? 'NUEVA SERIE' : J.enSerie ? 'SIGUIENTE PARTIDA' : 'REVANCHA';
+    centro({ teclado: 'ESPACIO ' + accion + ' · ESC MENÚ', mando: 'A ' + accion + ' · B MENÚ',
+      tactil: 'DISPARA ' + accion + ' · SALTA MENÚ' }[Entrada.control], 0.81, 1, '#ffe066');
+  }
+}
+
 const fondosMenu = {};
 function fondoMenu(id) { if (!fondosMenu[id]) { fondosMenu[id] = new Image(); fondosMenu[id].src = `fondos/${id}.jpg`; } return fondosMenu[id]; }
 function pintaFondoMenu(id, osc = 0.55) {
@@ -1443,7 +1662,6 @@ const PULSA = () => ({ teclado: 'PULSA ESPACIO', mando: 'PULSA A', tactil: 'TOCA
 let portada = null;
 function pasoTitulo() {
   if (Entrada.pulsa('aceptar')) { J.pantalla = 'config'; J.filaCfg = 0; SONIDO.ok(); }
-  if (Entrada.pulsa('musica')) Musica.alterna();
 }
 function dibujaTitulo() {
   pintaFondoMenu('localito', 0.5);
@@ -1465,49 +1683,61 @@ function dibujaTitulo() {
 }
 
 function pasoConfig() {
-  const filas = 6;
+  const filas = FILA_JUGAR + 1;
   if (Entrada.pulsa('arr')) { J.filaCfg = (J.filaCfg + filas - 1) % filas; SONIDO.menu(); }
   if (Entrada.pulsa('aba')) { J.filaCfg = (J.filaCfg + 1) % filas; SONIDO.menu(); }
   const d = Entrada.pulsa('izq') ? -1 : Entrada.pulsa('der') ? 1 : 0;
   if (d) {
     SONIDO.menu();
-    if (J.filaCfg === 0) J.nEquipos = clamp(J.nEquipos + d, 2, EQUIPOS.length);
+    if (J.filaCfg === 0) {
+      // La opción siguiente a seis equipos es el enfrentamiento por parejas.
+      const formatos = EQUIPOS.length - 1;
+      const actual = J.parejas ? formatos : J.mejorDeTres ? 0 : J.nEquipos - 2;
+      const formato = J.mejorDeTres ? (J.parejas ? 0 : formatos) : (actual + d + formatos + 1) % (formatos + 1);
+      J.parejas = formato === formatos;
+      if (!J.parejas && !J.mejorDeTres) J.nEquipos = formato + 2;
+    }
     if (J.filaCfg === 1) J.modo = (J.modo + 1) % 2;
     if (J.filaCfg === 2) J.modoJuego = (J.modoJuego + d + MODOS_JUEGO.length) % MODOS_JUEGO.length;
     if (J.filaCfg === 3) J.escenario = (J.escenario + d + ESCENARIOS.length + 1) % (ESCENARIOS.length + 1);
     if (J.filaCfg === 4) { J.gusano = !J.gusano; try { localStorage.setItem('cucs_gusano', J.gusano ? '1' : ''); } catch (e) {} }
   }
+  if (d && J.filaCfg === 5) J.mejorDeTres = !J.mejorDeTres;
+  if (d && J.filaCfg === 6) Musica.alterna();
+  if (J.filaCfg === 3 && Entrada.pulsa('armas')) J.escenario = ESCENARIOS.length;
+  if (d || Entrada.pulsa('armas')) guardaConfig();
   if (Entrada.pulsa('volver') && !Entrada.pulsa('aceptar')) { J.pantalla = 'titulo'; SONIDO.menu(); return; }
   if (Entrada.pulsa('fuego') || (Entrada.pulsa('aceptar') && !Entrada.pulsa('salto')) || (Entrada.pulsa('salto') && Entrada.control === 'teclado')) {
-    if (J.filaCfg < 5) { J.filaCfg = 5; SONIDO.menu(); return; }
+    if (J.filaCfg < FILA_JUGAR) { J.filaCfg = FILA_JUGAR; SONIDO.menu(); return; }
     SONIDO.ok();
     if (J.modo === 0) repartir();
-    else { J.draft = { equipos: Array.from({ length: J.nEquipos }, () => []), turno: 0, sel: 0, ronda: 0 }; J.pantalla = 'elegir'; }
+    else { J.draft = { equipos: Array.from({ length: equiposPartida() }, () => []), turno: 0, sel: 0, ronda: 0 }; J.pantalla = 'elegir'; }
   }
 }
-// Equipos de 4 al azar. Si no hay personajes para todos, se repiten, pero nunca dos iguales en el mismo equipo
+// Equipos al azar. Si no hay personajes para todos, se repiten, pero nunca dos iguales en el mismo equipo
 function repartoAlAzar(n) {
   const eqs = Array.from({ length: n }, () => []);
   const bolsa = [];   // varias barajas seguidas: primero salen todos una vez y luego se repiten
-  while (bolsa.length < n * 4 + DISPONIBLES.length) bolsa.push(...baraja(DISPONIBLES));
-  for (let k = 0; k < 4; k++) for (const eq of eqs) eq.push(bolsa.splice(bolsa.findIndex(p => !eq.includes(p)), 1)[0]);
+  while (bolsa.length < n * CUCS_POR_EQUIPO + DISPONIBLES.length) bolsa.push(...baraja(DISPONIBLES));
+  for (let k = 0; k < CUCS_POR_EQUIPO; k++) for (const eq of eqs) eq.push(bolsa.splice(bolsa.findIndex(p => !eq.includes(p)), 1)[0]);
   return eqs;
 }
 function repartir() {
-  J.azar = repartoAlAzar(J.nEquipos);
+  J.azar = repartoAlAzar(equiposPartida());
   J.pantalla = 'azar'; J.t = 0;
 }
 function dibujaConfig() {
   pintaFondoMenu(J.escenario < ESCENARIOS.length ? ESCENARIOS[J.escenario].id : 'penyarronya', 0.62);
-  txt('NUEVA PARTIDA', PW / 2, PH * 0.1, { tam: 4, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
-  const filas = [['EQUIPOS', `${J.nEquipos} EQUIPOS`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['CUERPOS', J.gusano ? 'GUSANOS' : 'PERSONAS'], ['', '¡A JUGAR!']];
+  txt('NUEVA PARTIDA', PW / 2, PH * 0.07, { tam: 3, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
+  const filas = [['EQUIPOS', J.parejas ? 'POR PAREJAS · 2 CONTRA 2' : `${equiposPartida()} EQUIPOS`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['CUERPOS', J.gusano ? 'GUSANOS' : 'PERSONAS'], ['SERIE', J.mejorDeTres ? 'AL MEJOR DE TRES' : 'ABIERTA'], ['MÚSICA', Musica.activa ? 'SÍ' : 'NO'], ['', '¡A JUGAR!']];
   const ult = filas.length - 1;
   filas.forEach(([a, b], i) => {
-    const y = PH * 0.28 + i * 32 * U, sel = J.filaCfg === i;
+    const y = PH * 0.20 + i * PH * 0.084 + (i > 2 ? PH * 0.047 : 0), sel = J.filaCfg === i;
     if (sel) { g.fillStyle = 'rgba(255,210,63,.15)'; g.fillRect(PW * 0.2, y - 6 * U, PW * 0.6, 26 * U); }
     if (a) txt(a, PW * 0.22, y, { tam: 1.2, col: sel ? '#ffffff' : '#9a9aba' });
     txt(i < ult ? `◀ ${b} ▶` : b, i < ult ? PW * 0.78 : PW / 2, y, { tam: i < ult ? 1.2 : 2.5, col: sel ? (i < ult ? '#ffe066' : DEGRADADO.fuego) : '#c8c8e0', alinea: i < ult ? 'der' : 'centro', sombra: i === ult });
-    if (i === 2) txt(AYUDA_MODO[J.modoJuego], PW * 0.78, y + 13 * U, { col: '#9a9aba', alinea: 'der' });
+    if (i === 3 && sel) txt({teclado:'TAB AL AZAR', mando:'X AL AZAR', tactil:'ARMAS AL AZAR'}[Entrada.control], PW * 0.19, y, { alinea: 'der', col: '#ffe066' });
+    if (i === 2) txt(AYUDA_MODO[J.modoJuego], PW * 0.78, y + PH * 0.054, { col: '#9a9aba', alinea: 'der' });
   });
   txt({ teclado: 'FLECHAS ELEGIR · ESPACIO ACEPTAR · ESC VOLVER', mando: 'CRUCETA ELEGIR · A ACEPTAR · B VOLVER', tactil: 'FLECHAS ELEGIR · DISPARA ACEPTAR · SALTA VOLVER' }[Entrada.control], PW / 2, PH - 16 * U, { col: '#a0a0c8', alinea: 'centro' });
 }
@@ -1524,7 +1754,7 @@ function dibujaEquipos(equipos, titulo, resaltado = -1) {
   equipos.forEach((lista, i) => {
     const e = EQUIPOS[i], x = PW / 2 + (i - (n - 1) / 2) * w;
     caja(x - w / 2 + 3 * U, PH * 0.17, w - 6 * U, PH * 0.66, i === resaltado ? 'rgba(40,30,60,.92)' : 'rgba(12,8,20,.8)', e.col);
-    txt(e.nombre, x, PH * 0.17 + 6 * U, { tam: 1.5, col: e.col, alinea: 'centro' });
+    txt(J.parejas ? e.nombre + ' · P' + (i % 2 + 1) : e.nombre, x, PH * 0.17 + 6 * U, { tam: 1.5, col: e.col, alinea: 'centro' });
     lista.forEach((p, k) => {
       const cara = caraCanvas(p.id, 'ficha');
       const h = PH * 0.11, s = h / cara.height, y = PH * 0.17 + 24 * U + k * (h + 6 * U);
@@ -1555,14 +1785,14 @@ function pasoElegir() {
     // deshacer la última elección
     const hechas = D.equipos.reduce((s, l) => s + l.length, 0);
     if (!hechas) { J.pantalla = 'config'; return; }
-    D.turno = (D.turno - 1 + J.nEquipos) % J.nEquipos; D.equipos[D.turno].pop(); SONIDO.menu(); return;
+    D.turno = (D.turno - 1 + D.equipos.length) % D.equipos.length; D.equipos[D.turno].pop(); SONIDO.menu(); return;
   }
   if (Entrada.pulsa('fuego') || (Entrada.pulsa('aceptar') && !Entrada.pulsa('salto'))) {
     const p = DISPONIBLES[D.sel];
     if (cogido(p)) return;
     D.equipos[D.turno].push(p); SONIDO.ok();
-    D.turno = (D.turno + 1) % J.nEquipos;
-    if (D.equipos.every(l => l.length >= 4)) { empiezaPartida(D.equipos); return; }
+    D.turno = (D.turno + 1) % D.equipos.length;
+    if (D.equipos.every(l => l.length >= CUCS_POR_EQUIPO)) { empiezaPartida(D.equipos); return; }
     const quedan = DISPONIBLES.filter(q => !D.equipos.some(l => l.includes(q))).length;
     const ocupado = q => D.equipos[D.turno].includes(q) || (quedan > 0 && D.equipos.some(l => l.includes(q)));
     if (ocupado(DISPONIBLES[D.sel])) { let s = D.sel; for (let k = 0; k < n; k++) { s = (s + 1) % n; if (!ocupado(DISPONIBLES[s])) break; } D.sel = s; }
@@ -1571,9 +1801,9 @@ function pasoElegir() {
 function dibujaElegir() {
   pintaFondoMenu('jo', 0.68);
   const D = J.draft, e = EQUIPOS[D.turno], COLS = 6, n = DISPONIBLES.length;
-  const ronda = Math.min(4, Math.floor(D.equipos.reduce((s, l) => s + l.length, 0) / J.nEquipos) + 1);
+  const ronda = Math.min(CUCS_POR_EQUIPO, Math.floor(D.equipos.reduce((s, l) => s + l.length, 0) / D.equipos.length) + 1);
   txt(`ELIGEN LOS ${e.nombre}`, PW / 2, PH * 0.04, { tam: 3, col: e.col, alinea: 'centro', sombra: true });
-  txt(`RONDA ${ronda} DE 4`, PW / 2, PH * 0.04 + 30 * U, { col: '#d8d8f0', alinea: 'centro' });
+  txt(`RONDA ${ronda} DE ${CUCS_POR_EQUIPO}`, PW / 2, PH * 0.04 + 30 * U, { col: '#d8d8f0', alinea: 'centro' });
   // rejilla de caras
   const cw = Math.min(46 * U, PW * 0.5 / COLS), chh = cw * 1.3, gx = PW / 2 - COLS * cw / 2, gy = PH * 0.2;
   DISPONIBLES.forEach((p, i) => {
@@ -1589,8 +1819,8 @@ function dibujaElegir() {
   txt(p.apodo, PW / 2, gy + Math.ceil(n / COLS) * chh + 26 * U, { col: '#ffe066', alinea: 'centro' });
   // equipos a los lados
   D.equipos.forEach((lista, i) => {
-    const izq = i % 2 === 0, x = izq ? 8 * U : PW - 8 * U, y0 = PH * 0.16 + Math.floor(i / 2) * PH * (J.nEquipos > 4 ? 0.25 : 0.36);
-    txt(EQUIPOS[i].nombre, x, y0, { tam: 1.5, col: EQUIPOS[i].col, alinea: izq ? 'izq' : 'der' });
+    const izq = i % 2 === 0, x = izq ? 8 * U : PW - 8 * U, y0 = PH * 0.16 + Math.floor(i / 2) * PH * (D.equipos.length > 4 ? 0.25 : 0.36);
+    txt(J.parejas ? EQUIPOS[i].nombre + ' · P' + (i % 2 + 1) : EQUIPOS[i].nombre, x, y0, { tam: 1.5, col: EQUIPOS[i].col, alinea: izq ? 'izq' : 'der' });
     lista.forEach((q, k) => {
       const cara = caraCanvas(q.id, 'juego'), h = PH * 0.06, s = h / cara.height;
       const cx = izq ? x + k * (cara.width * s + 3 * U) : x - (k + 1) * (cara.width * s + 3 * U);
@@ -1604,15 +1834,12 @@ function pasoFin() {
   J.t++;
   for (const c of J.cucs) fisicaCuc(c);
   pasoParticulas(); pasoCamara();
-  if (J.t > 90 && (Entrada.pulsa('aceptar') || Entrada.pulsa('fuego'))) { J.pantalla = 'titulo'; Musica.toca('titulo'); }
+  if (J.t > 45 && Entrada.pulsa('fuego')) empiezaPartida(J.plantillas, !J.finSerie);
+  else if (J.t > 45 && Entrada.pulsa('volver')) { J.pantalla = 'titulo'; Musica.toca('titulo'); }
 }
 function dibujaFin() {
   dibujaPartida();
-  g.fillStyle = 'rgba(8,6,14,.45)'; g.fillRect(0, 0, PW, PH * 0.4);
-  const e = J.ganador;
-  txt(e ? `¡GANAN LOS ${e.nombre}!` : '¡EMPATE!', PW / 2, PH * 0.12, { tam: 4, col: e ? DEGRADADO.oro : DEGRADADO.gris, alinea: 'centro', sombra: true });
-  if (e) txt(vivosDe(e).map(c => c.p.nombre).join(' · '), PW / 2, PH * 0.12 + 44 * U, { tam: 1.5, col: e.col, alinea: 'centro', sombra: true });
-  if (J.t > 90 && J.t % 60 < 42) txt(PULSA() + ' PARA VOLVER', PW / 2, PH * 0.3, { tam: 1.5, col: '#ffe066', alinea: 'centro', sombra: true });
+  resultados();
 }
 
 // ---------------------------------------------------------------------
@@ -1640,7 +1867,15 @@ function dibuja() {
     case 'config': dibujaConfig(); break;
     case 'azar': dibujaAzar(); break;
     case 'elegir': dibujaElegir(); break;
-    case 'partida': dibujaPartida(); break;
+    case 'partida':
+      if (!J.pausa && J.fase === 'resumen') {
+        if (J.faseT >= Video.duracion()) dibujaPartida();
+        Video.muestra();
+        break;
+      }
+      dibujaPartida();
+      if (!J.pausa && J.jugada && !J.menuArmas && !J.jugada.cerrada) Video.graba();
+      break;
     case 'fin': dibujaFin(); break;
   }
   if (window.__error) { g.fillStyle = '#000'; g.fillRect(0, 0, PW, 30 * U); txt(window.__error.slice(0, 90), 6 * U, 8 * U, { col: '#ff6060' }); }

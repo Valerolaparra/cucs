@@ -23,7 +23,7 @@ const COMUNES = [
   for (const a of COMUNES) ARMA[a.id] = a;
 }
 
-const ponVeneno = (c, d, n) => { if (!c.veneno || c.veneno.n < n || c.veneno.d < d) c.veneno = { d: Math.max(d, c.veneno ? c.veneno.d : 0), n: Math.max(n, c.veneno ? c.veneno.n : 0) }; };
+const ponVeneno = (c, d, n) => { if (!c.veneno || c.veneno.n < n || c.veneno.d < d) c.veneno = { autor: J.actual, d: Math.max(d, c.veneno ? c.veneno.d : 0), n: Math.max(n, c.veneno ? c.veneno.n : 0) }; };
 
 // ---------------------------------------------------------------------
 //  Lo que hace cada una al usarla (mismo convenio que ESP)

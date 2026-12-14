@@ -128,6 +128,7 @@ function chapuzon(x, r = 20) {
 }
 function daña(c, n) {
   if (n <= 0 || c.estado === 'muerto' || c.estado === 'ahogado' || c.invisible) return;
+  anotaDaño(c, n);
   c.vida = Math.max(0, c.vida - n);
   c.dañoTurno += n;
   if (J.fase !== 'inicio') J.foco = { c, t: J.t };

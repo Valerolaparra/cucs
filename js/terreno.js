@@ -24,6 +24,39 @@ const ESCENARIOS = [
     capas: { borde: ['#9be064', '#78c04a'], cesped: ['#4e9a3a', '#3e7e2e', '#62b04a'], tierra: ['#6a6058', '#80766c', '#524a44'], piedra: ['#9a948c', '#b8b2aa'], raya: '#3e3832' } },
 ];
 
+const MAPAS_CON_ALTURAS = {
+  dosniveles: { nombre: 'DOS ALTURAS', filas: [440, 900] },
+  tresniveles: { nombre: 'TRES ALTURAS', filas: [260, 570, 900] },
+  islasConPuentes: { nombre: 'ISLAS CON PUENTES', filas: [260, 565, 910] },
+};
+
+function relievePorAlturas(tipo, azar) {
+  const alturas = MAPAS_CON_ALTURAS[tipo].filas;
+  const islas = tipo === 'islasConPuentes';
+  const puentes = [];
+  const plataformas = alturas.flatMap((y, nivel) => {
+    const inferior = nivel === alturas.length - 1;
+    const ancha = !islas && inferior;
+    // Las filas se escalonan y las islas varían de posición según la semilla.
+    const centros = ancha ? [0.5] : nivel % 2 ? [0.28, 0.72] : [0.2, 0.5, 0.8];
+    const fila = centros.map(centro => ({
+      x: (centro + (azar() - 0.5) * 0.045) * MW_BASE,
+      y: y + (azar() - 0.5) * 26,
+      radio: ancha ? MW_BASE * 0.44 : (centros.length === 2 ? 300 : 220) + azar() * 40,
+      fondo: ancha ? 470 : 78 + azar() * 35,
+    }));
+    if (islas) {
+      // Queda al menos un hueco abierto. Los extremos de cada puente descansan dentro de la isla.
+      const i = fila.length === 3 && azar() > 0.5 ? 1 : 0;
+      const a = fila[i], b = fila[i + 1];
+      puentes.push({ x0: a.x + a.radio * 0.72, x1: b.x - b.radio * 0.72,
+        y0: a.y + 5, y1: b.y + 5, g: 25, arco: 42, tramos: 2 });
+    }
+    return fila;
+  });
+  return { plataformas, puentes, alturas };
+}
+
 const Terreno = {
   mascara: new Uint8Array(MW * MH),
   lienzo: null, g: null, esc: null, fondo: null,
@@ -57,7 +90,7 @@ const Terreno = {
     if (this.mascara.length !== MW * MH) this.mascara = new Uint8Array(MW * MH);
   },
 
-  genera(esc, semilla) {
+  genera(esc, semilla, { evitar = null, reserva = false } = {}) {
     this.esc = esc;
     const R = semillaAzar(semilla);
     // se diseña a tamaño base y al final se escala: guardo el tamaño de verdad y pongo el base mientras tanto
@@ -75,9 +108,12 @@ const Terreno = {
     // ('gigante' sigue existiendo para probar con ?plantilla=gigante, pero no sale: se ve demasiado pixelado)
     // las orgánicas (masas con salientes, huecos y brazos, como en los juegos de artillería clásicos) son las que más salen
     const ORGANICAS = ['continente', 'dosislas', 'cueva', 'archipielago'];
-    const PLANTILLAS = [...ORGANICAS, ...ORGANICAS, ...ORGANICAS, 'islas', 'montaña', 'valle', 'torres', 'flotante', 'caverna', 'letras', 'arcos', 'setas', 'queso'];
-    const plantilla = this.plantillaPrueba || PLANTILLAS[Math.floor(R() * PLANTILLAS.length)];
+    const PLANTILLAS = [...ORGANICAS, ...ORGANICAS, ...ORGANICAS, 'islas', 'montaña', 'valle', 'torres', 'flotante', 'caverna', 'letras', 'arcos', 'setas', 'queso', 'terrazas', 'cordillera', ...Object.keys(MAPAS_CON_ALTURAS), ...Object.keys(MAPAS_CON_ALTURAS)];
+    const disponibles = PLANTILLAS.filter(p => p !== evitar);
+    const plantilla = reserva ? 'llanura' : this.plantillaPrueba || disponibles[Math.floor(R() * disponibles.length)];
     this.plantilla = plantilla;
+    const relieve = Object.hasOwn(MAPAS_CON_ALTURAS, plantilla) ? relievePorAlturas(plantilla, R) : null;
+    this.alturas = relieve ? relieve.alturas.map(y => (y - AGUA_BASE) * escala + AGr) : [];
     const campana = (x, c, w) => Math.exp(-(((x - c) / w) ** 2));
     const huecos = [], formas = [], tuneles = [];
     if (plantilla === 'islas') {
@@ -190,10 +226,20 @@ const Terreno = {
     };
     const agujerosQueso = [];
     if (plantilla === 'queso') for (let i = 0; i < 26; i++) agujerosQueso.push({ x: MW * (0.12 + R() * 0.76), y: MH * (0.4 + R() * 0.45), r: 28 + R() * 70 });
+    const relieveNuevo = ['terrazas', 'cordillera'].includes(plantilla);
+    const faseRelieve = relieveNuevo ? R() * Math.PI * 2 : 0;
     const sup = x => {
       const ruidoSup = (fbm(x / 420, 3.3, 3) - 0.5) * 520 + (fbm(x / 120, 7.1, 2) - 0.5) * 120;
       let y;
       if (plantilla === 'montaña') y = MH * 0.82 - campana(x, MW * 0.5, MW * 0.26) * 700 + ruidoSup * 0.5;
+      else if (plantilla === 'llanura') return MH * 0.58 + 28 * Math.sin(x / 300);
+      else if (plantilla === 'terrazas') {
+        const altura = Math.sin(x / 420 + faseRelieve);
+        y = MH * 0.54 + 220 * Math.tanh(3.2 * altura) + ruidoSup * 0.12;
+      } else if (plantilla === 'cordillera') {
+        const picos = Math.max(campana(x, MW * 0.21, 220), campana(x, MW * 0.49, 310), campana(x, MW * 0.78, 250));
+        y = MH * 0.76 - picos * (550 + 95 * Math.sin(x / 500 + faseRelieve)) + ruidoSup * 0.45;
+      }
       else if (plantilla === 'valle') y = MH * 0.38 + ruidoSup * 0.3 + campana(x, MW * 0.5, MW * 0.16) * 720;
       else if (plantilla === 'torres') y = MH * 0.8 + ruidoSup * 0.2;
       else if (plantilla === 'flotante') y = AGUA_Y + 200;
@@ -210,9 +256,24 @@ const Terreno = {
     };
     // densidad en una rejilla gruesa y luego interpolada: formas suaves y rápido
     const den = new Float32Array(GW * GH);
+    const superficie = Array.from({ length: GW }, (_, i) => sup(i * P));
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
-      const x = i * P, y = j * P, s0 = sup(x), rr = (fbm(x / 160, y / 160) - 0.5) * 2.4;
-      let d = (y - s0) / 70 + rr;
+      const x = i * P, y = j * P, s0 = superficie[i];
+      if (reserva) { den[j * GW + i] = (y - s0) / 70; continue; }
+      if (relieve) {
+        let d = -1;
+        for (const p of relieve.plataformas) {
+          const u = Math.abs(x - p.x) / p.radio;
+          if (u > 1 || y < p.y - 20 || y > p.y + p.fondo + 20) continue;
+          const techo = p.y + (ruido(x / 65, p.y) - 0.5) * 8 + Math.max(0, u - 0.86) * 100;
+          const base = p.y + p.fondo * (1 - u ** 4) + (ruido(x / 48, p.y + 1) - 0.5) * 38;
+          d = Math.max(d, Math.min(y - techo, base - y) / 15);
+        }
+        den[j * GW + i] = d;
+        continue;
+      }
+      const rr = (fbm(x / 160, y / 160) - 0.5) * 2.4;
+      let d = (y - s0) / 70 + rr * (relieveNuevo ? 0.28 : 1);
       if (organica) {
         // coordenadas retorcidas: así la tierra hace salientes, cuevas abiertas y brazos que cuelgan
         const wx = x + (fbm(x / 380 + 3, y / 380 + 11, 3) - 0.5) * 760, wy = y + (fbm(x / 380 + 21, y / 380 + 5, 3) - 0.5) * 640;
@@ -222,10 +283,10 @@ const Terreno = {
       }
       // cuevas y agujeros por dentro
       const cueva = fbm(x / 110 + 40, y / 90 + 17, 3);
-      if (cueva > 0.62 && y > s0 + 50 && !silueta && !organica) d -= (cueva - 0.62) * 40;
+      if (cueva > 0.62 && y > s0 + (relieveNuevo ? 105 : 50) && !silueta && !organica) d -= (cueva - 0.62) * 40;
       // alguna isla flotante
       const nube = fbm(x / 140 + 90, y / 70 + 50, 3);
-      if (!['caverna', 'gigante', 'letras', 'arcos', 'cueva', 'archipielago'].includes(plantilla) && y < MH * 0.45 && y > 180 && nube > 0.7) d = Math.max(d, (nube - 0.7) * 30);
+      if (!relieveNuevo && !['caverna', 'gigante', 'letras', 'arcos', 'cueva', 'archipielago'].includes(plantilla) && y < MH * 0.45 && y > 180 && nube > 0.7) d = Math.max(d, (nube - 0.7) * 30);
       if (silueta) d = Math.max(d, (silueta[j * GW + i] - 0.5) * 8 + rr * 0.35);
       for (const h of agujerosQueso) { const dd = Math.hypot(x - h.x, y - h.y); if (dd < h.r + 30) d = Math.min(d, (dd - h.r) / 6 + rr * 0.3); }
       for (const f of formas) {
@@ -267,7 +328,7 @@ const Terreno = {
     const arriba = i => { for (let j = 0; j < GH; j++) if (den[j * GW + i] > 0) return j * P < AGUA_Y - 60 ? j * P : null; return null; };
     // TÚNELES: galerías que serpentean por dentro de la tierra hacia los dos lados, anchas para que pase un cuc
     const solidoEn = (x, y) => { const i = Math.round(x / P), j = Math.round(y / P); return i >= 0 && i < GW && j >= 0 && j < GH && den[j * GW + i] > 0; };
-    const nTuneles = ['flotante', 'letras'].includes(plantilla) ? 0 : organica ? 2 + Math.floor(R() * 3) : 1 + Math.floor(R() * 2);
+    const nTuneles = reserva || relieve || ['flotante', 'letras'].includes(plantilla) ? 0 : organica ? 2 + Math.floor(R() * 3) : 1 + Math.floor(R() * 2);
     for (let n = 0, intento = 0; n < nTuneles && intento < 200; intento++) {
       const x0 = MW * (0.08 + R() * 0.84), y0 = AGUA_Y * (0.35 + R() * 0.5);
       // tiene que empezar bien metido en la tierra
@@ -292,7 +353,7 @@ const Terreno = {
       }
     }
     // PUENTES DE LADRILLO entre dos sitios altos con un barranco o agua en medio, con arcos por debajo
-    const puentes = [], nPuentes = ['letras'].includes(plantilla) ? 0 : (R() < 0.85 ? 1 : 0) + (R() < 0.45 ? 1 : 0);
+    const puentes = relieve?.puentes || [], nPuentes = reserva || relieve || plantilla === 'letras' ? 0 : (R() < 0.85 ? 1 : 0) + (R() < 0.45 ? 1 : 0);
     for (let intento = 0; intento < 80 && puentes.length < nPuentes; intento++) {
       const i0 = Math.floor(GW * (0.06 + R() * 0.75)), i1 = i0 + Math.floor((260 + R() * 560) / P);
       if (i1 >= GW - 10) continue;
@@ -310,7 +371,6 @@ const Terreno = {
     }
     // de vuelta al tamaño de verdad: la tierra se escala y se queda con el agua en su sitio
     MW = MWr; MH = MHr; AGUA_Y = AGr;
-    const aBase = (x, y) => [x / escala, (y - AGUA_Y) / escala + AGUA_BASE];
     const m = this.mascara, lad = this.ladrillo = new Uint8Array(MW * MH);
     for (let y = 0; y < MH; y++) {
       const yb = (y - AGUA_Y) / escala + AGUA_BASE;
@@ -343,7 +403,7 @@ const Terreno = {
       cg.drawImage(e.im, 0, 0, e.w, e.h);
       this.pega(cv, e.x, e.y, e.ang);
     }
-    this.gigantes(R);
+    if (!reserva && !relieve) this.gigantes(R);
   },
 
   // Objetos gigantes del tema del escenario, clavados en el suelo o flotando como plataformas

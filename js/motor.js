@@ -64,7 +64,7 @@ const TECLAS_ACCION = {
   Space: ['fuego', 'aceptar'], Enter: ['salto', 'aceptar'], NumpadEnter: ['salto', 'aceptar'], Backspace: ['atras'],
   Tab: ['armas'], KeyQ: ['armas'], KeyE: ['armas'], Equal: ['zoomMas'], NumpadAdd: ['zoomMas'], BracketRight: ['zoomMas'],
   Minus: ['zoomMenos'], NumpadSubtract: ['zoomMenos'], Slash: ['zoomMenos'], KeyW: ['camArr'], KeyA: ['camIzq'], KeyS: ['camAba'], KeyD: ['camDer'],
-  KeyP: ['pausa'], Escape: ['volver', 'pausa'], KeyM: ['musica'],
+  KeyX: ['salir'], KeyP: ['pausa'], Escape: ['volver', 'pausa'], KeyM: ['musica'],
   // mecha de la traca: números en el teclado, y retroceder y avanzar en el mando de la tele
   Digit1: ['mecha1'], Digit2: ['mecha2'], Digit3: ['mecha3'], Digit4: ['mecha4'], Digit5: ['mecha5'],
   Numpad1: ['mecha1'], Numpad2: ['mecha2'], Numpad3: ['mecha3'], Numpad4: ['mecha4'], Numpad5: ['mecha5'],
@@ -79,6 +79,7 @@ const teclasAbajo = new Set(), teclasToque = new Set();
 addEventListener('keydown', e => {
   const c = codigoTecla(e);
   if (TECLAS_ACCION[c] || TECLA_TELE[e.key]) e.preventDefault();
+  if (e.repeat && c === "KeyX") return;
   teclasAbajo.add(c); teclasToque.add(c);
   iniciaAudio();
   Entrada.usaTeclado();
