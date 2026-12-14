@@ -18,10 +18,12 @@ const DISPONIBLES = PERSONAJES.filter(p => SPR.personajes[p.id]);
 const CUCS_POR_EQUIPO = 4, VIDA_INICIAL = 100;
 const TIEMPO_TURNO = 45 * 60, TIEMPO_RETIRADA = 5 * 60;
 
+const MODO_NORMAL = 7;
+
 const J = {
   pantalla: 'titulo', frames: 0, t: 0,
   // configuración
-  parejas: false, mejorDeTres: false, nEquipos: 2, modo: 0, modoJuego: 1, escenario: 0, filaCfg: 0, gusano: (() => { try { return !!localStorage.getItem('cucs_gusano'); } catch (e) { return false; } })(),
+  parejas: false, mejorDeTres: false, nEquipos: 2, modo: 0, modoJuego: MODO_NORMAL, escenario: 0, filaCfg: 0, gusano: (() => { try { return !!localStorage.getItem('cucs_gusano'); } catch (e) { return false; } })(),
   // partida
   cucs: [], equipos: [], obj: [], part: [], rotulos: [], destellos: [], trazas: [],
   viento: 0, temblor: 0, actual: null, fase: 'inicio', faseT: 0, reloj: 0, turnoEq: -1,
@@ -533,17 +535,19 @@ function sitiosLibres(n, azar) {
   }
   return puestos;
 }
-// Los modos de juego: progresivo (empieza con lo básico y cada turno aparece un arma), normal, a tope y armagedón
+// Munición inicial para cada modo.
 const BASICAS_PROGRESIVO = ['coet', 'trodebac', 'escopeta', 'punyo', 'patada', 'boladrac', 'pasar', 'toalla'];
+const ARMAS_NORMAL = new Set(['coet', 'trodebac', 'escopeta', 'punyo', 'patada', 'traca', 'masclet', 'cuerda', 'extintor', 'pale']);
 function municionInicial(a) {
   const m = J.modoJuego ?? 1;
   if (a.id === 'pasar' || a.id === 'toalla') return Infinity;
+  if (m === MODO_NORMAL) return ARMAS_NORMAL.has(a.id) ? a.municion : 0;
   if (m === 3 || m === 4) return Infinity;
   if (m === 5 || m === 6) return 0;   // random: las reparte armasRandom al empezar (o cada turno)   // una sola arma: al principio están todas, hasta que el primero elige
   if (m === 2) return a.especial || a.super || DRAC_RONDA_TOPE[a.id] ? 0 : a.municion === Infinity ? Infinity : Math.max(1, a.municion);   // a tope: cada uno su especial; las superdestructivas van saliendo
   if (m === 0) return BASICAS_PROGRESIVO.includes(a.id) ? a.municion : 0;
   if (DRAC_RONDA[a.id]) return 0;   // las de bola de drac llegan más tarde, cada una en su ronda
-  return nivelDe(a) === 'normal' && !esMedia(a) ? a.municion : 0;   // normal: al principio las flojitas; las demás y las superdestructivas salen más tarde
+  return nivelDe(a) === 'normal' && !esMedia(a) ? a.municion : 0;   // chetado: al principio las flojitas; las demás y las superdestructivas salen más tarde
 }
 // Orden en que se desbloquean: primero las normales (de menos a más destructivas), luego las especiales,
 // luego las más destructivas de cada grupo y al final las superdestructivas
@@ -551,16 +555,16 @@ function ordenDesbloqueo() {
   const de = n => ARMAS.filter(a => nivelDe(a) === n && municionInicial(a) === 0 && (n === 'super' || a.municion !== 0)).sort((a, b) => (DESTRUCCION[a.id] ?? 5) - (DESTRUCCION[b.id] ?? 5)).map(a => a.id);
   return [...de('normal'), '*especiales', ...de('fuerte'), ...de('super')];
 }
-// En el modo normal todo eso llega por rondas (una ronda = un turno de cada equipo)
+// En el modo chetado todo eso llega por rondas (una ronda = un turno de cada equipo)
 // las superdestructivas no llegan por rondas: solo en las cajas, o cuando la partida ya lleva 15 minutos
-const ETAPAS_NORMAL = [{ ronda: 4, nivel: 'media' }, { ronda: 7, nivel: 'especial' }, { ronda: 12, nivel: 'fuerte' }, { minutos: 20, nivel: 'super' }];
-// en el modo normal las armas de la sección BOLA DE DRAC salen casi al final: la ronda en que llega cada una
+const ETAPAS_CHETADO = [{ ronda: 4, nivel: 'media' }, { ronda: 7, nivel: 'especial' }, { ronda: 12, nivel: 'fuerte' }, { minutos: 20, nivel: 'super' }];
+// en el modo chetado las armas de la sección BOLA DE DRAC salen casi al final: la ronda en que llega cada una
 // (la Força Universal es superdestructiva y sigue llegando con ellas)
 const DRAC_RONDA = { kinton: 15, basto: 15, mosdelsol: 15, triangle: 15, kaito: 17, kamehame: 17 };
 // en el modo a tope el núvol y el bastó están desde el principio y las otras llegan más tarde
 const DRAC_RONDA_TOPE = { mosdelsol: 3, triangle: 3, kaito: 5, kamehame: 5 };
 const MEDIA_DESDE = 3;
-const AL_PRINCIPIO = new Set(['coet', 'trodebac', 'cuerda', 'patinete', 'martillo', 'extintor', 'portales']);   // aunque destrocen 3 o más, están desde el principio   // en el modo normal, las normales que destrozan esto o más no están al principio del todo
+const AL_PRINCIPIO = new Set(['coet', 'trodebac', 'cuerda', 'patinete', 'martillo', 'extintor', 'portales']);   // aunque destrocen 3 o más, están desde el principio   // en el modo chetado, las normales que destrozan esto o más no están al principio del todo
 const esMedia = a => nivelDe(a) === 'normal' && (DESTRUCCION[a.id] ?? 0) >= MEDIA_DESDE && !AL_PRINCIPIO.has(a.id);
 // En el modo a tope las superdestructivas salen de una en una, una cada ronda, de menos a más bestia
 function etapasATope() {
@@ -606,13 +610,13 @@ function etapasDrac() {
   for (const id of llegan) { J.dracDado.add(id); const a = ARMA[id]; for (const e of J.equipos) e.municion[id] = Math.max(e.municion[id] || 0, a.municion > 0 ? a.municion : 1); J.nueva = { id, t: 150 }; }
   if (llegan.length) { aviso(`¡BOLA DE DRAC: ${llegan.map(id => ARMA[id].nombre).join(' Y ')}!`); titulo('¡BOLA DE DRAC!', '#ff9f1c', 4, 90); }
 }
-function etapasNormal() {
+function etapasChetado() {
   if ((J.modoJuego ?? 1) !== 1 || !J.equipos.length) return;
   const ronda = Math.floor(J.turnos / J.equipos.length);
   const minutos = (J.t - (J.inicioPartida ?? J.t)) / 3600 * (PARAMS.has('reloj') ? +PARAMS.get('reloj') : 1);
   const llega = e => e.minutos != null ? minutos >= e.minutos : ronda >= e.ronda;
-  while (J.etapa < ETAPAS_NORMAL.length && llega(ETAPAS_NORMAL[J.etapa])) {
-    const n = ETAPAS_NORMAL[J.etapa++].nivel;
+  while (J.etapa < ETAPAS_CHETADO.length && llega(ETAPAS_CHETADO[J.etapa])) {
+    const n = ETAPAS_CHETADO[J.etapa++].nivel;
     if (n === 'especial') { J.especialesListos = true; aviso('¡YA SE PUEDEN USAR LAS ESPECIALES!'); titulo('¡ESPECIALES!', '#ffd23f', 4, 90); continue; }
     if (n === 'media') { for (const a of ARMAS) if (esMedia(a) && !DRAC_RONDA[a.id]) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1); aviso('¡LLEGAN MÁS ARMAS!'); titulo('¡MÁS ARMAS!', '#7ad0ff', 4, 90); continue; }
     for (const a of ARMAS) if (nivelDe(a) === n && !DRAC_RONDA[a.id]) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1);
@@ -693,7 +697,7 @@ function empiezaPartida(equipos, revancha = false) {
   Video.reinicia();
   J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, bando: J.enParejas ? i % 2 : i, cucs: [], sig: 0, arma: 'coet',
     municion: Object.fromEntries(ARMAS.map(a => [a.id, municionInicial(a)])) }));
-  J.armaUnica = null; J.menuUnicaAbierto = false; J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.inicioPartida = J.t; J.especialesListos = (J.modoJuego ?? 1) >= 2;
+  J.armaUnica = null; J.menuUnicaAbierto = false; J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.inicioPartida = J.t; J.especialesListos = J.modoJuego !== MODO_NORMAL && J.modoJuego >= 2;
   J.cucs = [];
   J.equipos.forEach((eq, i) => equipos[i].forEach(p => { const c = nuevoCuc(p, eq); eq.cucs.push(c); J.cucs.push(c); hoja(p.id); }));
   const esc = generaMapa();
@@ -743,7 +747,7 @@ function empiezaTurno() {
   J.cucs.forEach(reposa);
   J.diana = null;
   if ((J.modoJuego ?? 1) === 0 && J.turnos > 0) desbloquea();
-  etapasNormal(); etapasATope(); etapasDrac();
+  etapasChetado(); etapasATope(); etapasDrac();
   const vivos = bandosVivos();
   if (vivos.length <= 1) {
     acaba(J.equipos.find(e => e.bando === vivos[0] && vivosDe(e).length));
@@ -1533,8 +1537,9 @@ function dibujaMechaSel(eq) {
 //  Menús: título, configuración, elegir equipos, al azar y final
 // ---------------------------------------------------------------------
 const OPC_MODO = ['AL AZAR', 'ELIGIENDO POR TURNOS'];
-const MODOS_JUEGO = ['PROGRESIVO', 'NORMAL', 'A TOPE', 'ARMAGEDÓN', 'UNA SOLA ARMA', 'RANDOM', 'RANDOM TOTAL'];
-const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'EL PRIMERO ELIGE UN ARMA Y TODOS JUEGAN SOLO CON ESA', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR'];
+const MODOS_JUEGO = ['PROGRESIVO', 'CHETADO', 'A TOPE', 'ARMAGEDÓN', 'UNA SOLA ARMA', 'RANDOM', 'RANDOM TOTAL', 'NORMAL'];
+const ORDEN_MODOS = [0, MODO_NORMAL, 1, 2, 3, 4, 5, 6];
+const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'EL PRIMERO ELIGE UN ARMA Y TODOS JUEGAN SOLO CON ESA', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR', 'POCAS ARMAS AL EMPEZAR · CAJAS SORPRESA'];
 const nombreEsc = i => i === ESCENARIOS.length ? 'AL AZAR' : ESCENARIOS[i].nombre;
 const equiposPartida = () => J.parejas ? 4 : J.mejorDeTres ? 2 : J.nEquipos;
 const FILA_JUGAR = 7;
@@ -1698,7 +1703,10 @@ function pasoConfig() {
       if (!J.parejas && !J.mejorDeTres) J.nEquipos = formato + 2;
     }
     if (J.filaCfg === 1) J.modo = (J.modo + 1) % 2;
-    if (J.filaCfg === 2) J.modoJuego = (J.modoJuego + d + MODOS_JUEGO.length) % MODOS_JUEGO.length;
+    if (J.filaCfg === 2) {
+      const i = ORDEN_MODOS.indexOf(J.modoJuego);
+      J.modoJuego = ORDEN_MODOS[(i + d + ORDEN_MODOS.length) % ORDEN_MODOS.length];
+    }
     if (J.filaCfg === 3) J.escenario = (J.escenario + d + ESCENARIOS.length + 1) % (ESCENARIOS.length + 1);
     if (J.filaCfg === 4) { J.gusano = !J.gusano; try { localStorage.setItem('cucs_gusano', J.gusano ? '1' : ''); } catch (e) {} }
   }
