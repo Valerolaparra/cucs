@@ -38,7 +38,7 @@ function pasoParticulas() {
     if (p.tipo === 'humo') { p.vx *= 0.97; p.vy *= 0.97; p.r += 0.25; }
     if (p.tipo === 'fuego') { p.vx *= 0.9; p.vy *= 0.9; p.r += 0.4; }
     if (p.tipo === 'tierra' && p.y > AGUA_Y) p.t = p.vida;
-    if ((p.tipo === 'tierra' || p.tipo === 'chispa' || p.tipo === 'gota') && p.g && Terreno.solido(p.x, p.y)) { p.vx *= -0.3; p.vy *= -0.3; p.g = 0; p.vida = Math.min(p.vida, p.t + 25); }
+    if ((p.tipo === 'tierra' || p.tipo === 'chispa' || p.tipo === 'gota' || p.tipo === 'sangre') && p.g && Terreno.solido(p.x, p.y)) { p.vx *= -0.3; p.vy *= -0.3; p.g = 0; p.vida = Math.min(p.vida, p.t + 25); }
   }
   J.part = J.part.filter(p => p.t < p.vida);
   if (J.part.length > 900) J.part.splice(0, J.part.length - 900);
@@ -51,7 +51,7 @@ function dibujaParticulas() {
     if (p.tipo === 'fuego') g.fillStyle = f < 0.2 ? '#fff6c2' : f < 0.45 ? '#ffb000' : f < 0.7 ? '#e83a2c' : '#3a2a2a';
     else if (p.tipo === 'humo') g.fillStyle = p.col || '#6a6470';
     else g.fillStyle = p.col || '#ffe070';
-    if (p.tipo === 'tierra' || p.tipo === 'corcho') g.fillRect(x - r, y - r, r * 2, r * 2);
+    if (p.tipo === 'tierra' || p.tipo === 'corcho' || p.tipo === 'sangre') g.fillRect(x - r, y - r, r * 2, r * 2);
     else if (p.tipo === 'corazon') corazon(x, y, r, p.col);
     else { g.beginPath(); g.arc(x, y, Math.max(0.8, r), 0, Math.PI * 2); g.fill(); }
   }
@@ -263,7 +263,18 @@ function pasoGolpe(c) {
       if (ddx > -4 && ddx < alc && Math.abs(o.y - c.y) < 40) {
         alguno = true;
         o.dir = -c.dir;                                   // se gira hacia quien le pega y encaja el golpe
+        const vidaAntes = o.vida;
         daña(o, GOLPE_DAÑO);   // los dos quitan lo mismo: cambia hacia dónde lo mandan
+        if (o.vida < vidaAntes) {
+          const ySangre = clamp(iy, o.y - ALTO_CUC + 12, o.y - 20);
+          for (let i = 0; i < 12; i++) {
+            particula({
+              tipo: 'sangre', x: o.x + rnd(-4, 4), y: ySangre + rnd(-4, 4),
+              vx: c.dir * rnd(-1.5, 5), vy: rnd(-4.5, 1), g: 0.26,
+              r: rnd(1.5, 3.4), vida: rnd(16, 29), col: pick(['#ff354c', '#d31334', '#880c25']),
+            });
+          }
+        }
         if (punyo) empuja(o, c.dir * 3.5, -10.5, 11.1);   // el puñetazo lo manda por los aires en parábola
         else { empuja(o, c.dir * 7, 0); o.vy = 0; o.recto = PATADA_RECTO; o.giro *= 0.3; }   // la patada lo lanza recto, sin caer, y luego cae
         o.accion = { pose: 'golpe0', t: 16 }; o.rot = 0; o.giro *= 0.5;
