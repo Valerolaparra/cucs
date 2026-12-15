@@ -136,7 +136,7 @@ function daña(c, n) {
   if (n >= 12 && c.vida > 0 && Math.random() < 0.55 && typeof habla === 'function') habla(c, pick(FRASES.golpe));
   if (c === J.actual && J.fase === 'turno') J.acabaTurno = true;   // si te haces daño a ti mismo, se acaba el turno
 }
-// Tope para todos los empujones: aunque se sumen varios (los petardos de la traca, la bola de dragón...) nadie sale
+// Tope para todos los empujones: aunque se sumen varios (los petardos de la traca, la bola atómica...) nadie sale
 // más rápido que esto. Con 8.5 lo más lejos que llega alguien en el aire son unos 360 píxeles.
 const EMPUJE_TOPE = 8.5;
 function empuja(c, vx, vy, tope = EMPUJE_TOPE) {

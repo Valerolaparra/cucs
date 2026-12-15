@@ -8,7 +8,7 @@ const BICHOS = [
   { id: 'ratolines', nombre: 'RATOLINES', tipo: 'usa', municion: 1, desc: 'SUELTA 5 RATONES QUE CORREN COMO LOCOS. CADA MORDISCO QUITA 10.' },
   { id: 'cuquis', nombre: 'CUQUIS', tipo: 'usa', municion: 1, desc: 'SUELTA 10 CUCARACHAS. TODO EL QUE PILLAN PEGA UN BOTE DEL SUSTO.' },
   { id: 'splinter', nombre: 'SPLINTER', tipo: 'objetivo', municion: 1, desc: 'APUNTA A ALGUIEN: UNA RATA SENSEI VA CAVANDO HASTA ÉL Y LE ARREA CON EL PALO.' },
-  { id: 'boladrac', nombre: 'BOLA DE DRAGÓN', tipo: 'carga', municion: Infinity, desc: 'BOLA BRILLANTE CON MECHA: SE LANZA, BOTA, RUEDA Y REVIENTA CUANDO SE ACABA LA MECHA.' },
+  { id: 'boladrac', nombre: 'BOLA ATÓMICA', tipo: 'carga', municion: Infinity, desc: 'BOLA BRILLANTE CON MECHA: SE LANZA, BOTA, RUEDA Y REVIENTA CUANDO SE ACABA LA MECHA.' },
   { id: 'borracho', nombre: 'BORRACHO', tipo: 'carga', municion: 2, desc: 'PETARDO CON MECHA. AL ENCENDERSE DA 4 ARRANCADAS A UN LADO U OTRO ECHANDO FUEGO, QUEMA A TODO EL QUE PILLA Y AL FINAL EXPLOTA.' },
   { id: 'ovni', nombre: 'OVNI', tipo: 'usa', municion: 0, super: true, desc: 'LO PILOTAS CON LAS FLECHAS. DISPARA: SU LUZ ABDUCE A TODOS LOS QUE PILLA. VUELVE A DISPARAR PARA SOLTARLOS, TAMBIÉN EN EL AGUA.' },
   { id: 'ximobayo', nombre: 'BOMBAS, BOMBAS', tipo: 'accion', municion: 0, super: true, desc: 'LUCES, MÚSICA Y PASTILLAS DE COLORES QUE CAEN DEL CIELO. Y EXPLOTAN.' },
@@ -153,7 +153,7 @@ function dibujoOvni(o) {
 }
 const BOLA_COLOR = { roja: ['#ff4040', '#ffd0c0'], verde: ['#40e060', '#d0ffd0'], azul: ['#4090ff', '#d0e8ff'] };
 Object.assign(OBJETOS, {
-  petardazo: {   // un petardo de la bola de dragón: explota cuando le toca
+  petardazo: {   // un petardo de la bola atómica: explota cuando le toca
     paso(o) { if (++o.t >= 0) { explota(o.x, o.y, o.r, o.dano, { texto: o.texto, empuje: 0.5 }); o.muerto = true; } },
     dibuja() {},
   },

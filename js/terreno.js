@@ -28,10 +28,38 @@ const MAPAS_CON_ALTURAS = {
   dosniveles: { nombre: 'DOS ALTURAS', filas: [440, 900] },
   tresniveles: { nombre: 'TRES ALTURAS', filas: [260, 570, 900] },
   islasConPuentes: { nombre: 'ISLAS CON PUENTES', filas: [260, 565, 910] },
+  recinto: { nombre: 'RECINTO AMURALLADO', filas: [345, 665, 1000] },
+  patios: { nombre: 'PATIOS ESCALONADOS', filas: [310, 635, 970] },
 };
 
 function relievePorAlturas(tipo, azar) {
   const alturas = MAPAS_CON_ALTURAS[tipo].filas;
+  if (tipo === 'recinto' || tipo === 'patios') {
+    const espejo = azar() < 0.5;
+    const anchos = tipo === 'recinto'
+      ? [[[0.05, 0.34], [0.46, 0.95]], [[0.05, 0.55], [0.69, 0.95]], [[0.05, 0.95]]]
+      : [[[0.08, 0.33], [0.49, 0.69], [0.82, 0.95]], [[0.06, 0.29], [0.39, 0.74], [0.88, 0.95]], [[0.05, 0.95]]];
+    const muros = [0, 1].map(i => {
+      const ancho = 115 + azar() * 65, borde = MW_BASE * 0.038;
+      const x0 = i ? MW_BASE - borde - ancho : borde;
+      return {
+        x0, x1: x0 + ancho,
+        arriba: alturas[0] - 200 - azar() * 70,
+        abajo: AGUA_BASE + 40,
+      };
+    });
+    const bloques = alturas.flatMap((y, nivel) => anchos[nivel].map(([a, b]) => {
+      const inferior = nivel === alturas.length - 1;
+      const arriba = y + (azar() - 0.5) * 32;
+      return {
+        x0: (espejo ? 1 - b : a) * MW_BASE,
+        x1: (espejo ? 1 - a : b) * MW_BASE,
+        arriba,
+        abajo: inferior ? AGUA_BASE + 40 : arriba + 46 + azar() * 15,
+      };
+    }));
+    return { plataformas: [], puentes: [], alturas, bloques: [...muros, ...bloques] };
+  }
   const islas = tipo === 'islasConPuentes';
   const puentes = [];
   const plataformas = alturas.flatMap((y, nivel) => {
@@ -392,6 +420,16 @@ const Terreno = {
         m[y * MW + x] = d > 0 ? 1 : 0;
       }
     }
+    // La fábrica de ladrillo usa la misma máscara destructible que el resto del mapa.
+    for (const b of relieve?.bloques || []) {
+      const x0 = Math.ceil(b.x0 * escala), x1 = Math.min(MW, Math.ceil(b.x1 * escala));
+      const y0 = Math.max(0, Math.ceil((b.arriba - AGUA_BASE) * escala + AGUA_Y));
+      const y1 = Math.min(MH, Math.ceil((b.abajo - AGUA_BASE) * escala + AGUA_Y));
+      for (let y = y0; y < y1; y++) {
+        m.fill(1, y * MW + x0, y * MW + x1);
+        lad.fill(1, y * MW + x0, y * MW + x1);
+      }
+    }
     this.puentes = puentes.length;
     this.quitaMigas();
     this.pinta(fbm, ruido);
@@ -403,7 +441,7 @@ const Terreno = {
       cg.drawImage(e.im, 0, 0, e.w, e.h);
       this.pega(cv, e.x, e.y, e.ang);
     }
-    if (!reserva && !relieve) this.gigantes(R);
+    if (!reserva) this.gigantes(R);
   },
 
   // Objetos gigantes del tema del escenario, clavados en el suelo o flotando como plataformas
@@ -414,24 +452,32 @@ const Terreno = {
       desierto: ['d_cactus', 'd_cactus2', 'd_cactus3', 'd_calavera', 'd_roca_desierto', 'd_rodadora', 'd_cartel_madera', 'd_palmera', 'd_barril', 'd_pozo', 'd_carreta', 'cerveza'],
       monte: ['d_pino', 'd_abeto', 'd_roca', 'd_tronco', 'd_seta', 'd_tocon', 'd_arbusto', 'd_cabana', 'd_pino', 'd_abeto', 'd_tienda', 'd_hoguera', 'd_piedras'],
     };
-    const lista = (temas[this.esc.tema] || temas.ciudad).filter(id => typeof imagenArma === 'function' && imagenArma(id));
+    const porPisos = this.alturas.length > 0;
+    const lista = (temas[this.esc.tema] || temas.ciudad).filter(id =>
+      (!porPisos || id.startsWith('d_')) && typeof imagenArma === 'function' && imagenArma(id));
+    this.decorados = [];
     if (!lista.length) return;
-    const n = 7 + Math.floor(R() * 5), usados = [];   // de 7 a 11 objetos
+    const n = porPisos ? this.alturas.length * (3 + Math.floor(R() * 2)) : 9 + Math.floor(R() * 5);
     for (let k = 0; k < n; k++) {
       const id = lista[Math.floor(R() * lista.length)], im = imagenArma(id), deco = id.startsWith('d_');
       // los decorados guardan su tamaño entre ellos (un cono es más pequeño que un pino)
-      const lado = deco ? Math.max(im.naturalWidth, im.naturalHeight) * (1.0 + R() * 0.4) : 100 + R() * 80, s = lado / Math.max(im.naturalWidth, im.naturalHeight);
+      const lado = deco ? Math.max(im.naturalWidth, im.naturalHeight) * (1.0 + R() * 0.4) : 100 + R() * 80;
+      const s = (porPisos ? Math.min(lado, 82) : lado) / Math.max(im.naturalWidth, im.naturalHeight);
       const w = Math.round(im.naturalWidth * s), h = Math.round(im.naturalHeight * s);
       // en grande con píxeles nítidos
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const cg = c.getContext('2d'); cg.imageSmoothingEnabled = false; cg.drawImage(im, 0, 0, w, h);
-      let x = 0, y = 0, ok = false, ang = 0;
+      let x = 0, y = 0, apoyo = 0, ok = false, ang = 0;
       for (let intento = 0; intento < 40 && !ok; intento++) {
         x = 200 + R() * (MW - 400);
-        if (usados.some(u => Math.abs(u - x) < 150)) continue;
-        const suelo = this.sueloBajo(x, 0);
+        const altura = porPisos ? this.alturas[k % this.alturas.length] : 0;
+        const suelo = this.sueloBajo(x, porPisos ? altura - 45 * this.escala : 0);
+        if (this.decorados.some(o => Math.abs(o.x - x) < 150 && (!porPisos || Math.abs(o.suelo - suelo) < 90))) continue;
+        if (porPisos && (Math.abs(suelo - altura) > 40 * this.escala ||
+            [-w / 3, 0, w / 3].some(dx => !this.solido(x + dx, suelo + 5) ||
+              this.solido(x + dx, suelo - 6) || this.solido(x + dx, suelo - h - 12)))) continue;
         if (deco && suelo >= AGUA_Y - 20) continue;   // los decorados siempre de pie en el suelo
-        if (deco) { y = suelo - h / 2 + h * 0.06 + 4; ok = true; continue; }   // de pie, con la base un poco hundida
+        if (deco) { apoyo = suelo; y = suelo - h / 2 + h * 0.06 + 4; ok = true; continue; }   // de pie, con la base un poco hundida
         // lo demás, medio enterrado en cualquier borde (arriba, en una pared o colgando de un saliente) y torcido
         const y0 = 150 + R() * (AGUA_Y - 260);
         let yy = y0; while (yy < AGUA_Y - 40 && !this.solido(x, yy)) yy++;
@@ -444,7 +490,7 @@ const Terreno = {
         ok = true;
       }
       if (!ok) continue;
-      usados.push(x);
+      this.decorados.push({ x, suelo: apoyo });
       this.pega(c, x, y, deco ? (R() - 0.5) * 0.16 : ang);
     }
   },
