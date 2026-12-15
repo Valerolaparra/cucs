@@ -50,7 +50,9 @@ Object.assign(ESP, {
   },
   moco(c, f, hx, hy, dx, dy) {
     const v = 3 + f * 14;
-    J.obj.push({ tipo: 'moco', x: hx, y: hy, vx: dx * v, vy: dy * v, r: 4, t: 0, activo: true, camara: true, dueño: c, rodando: false, dir: c.dir, parado: 0, salta: 0 });
+    const o = { tipo: 'moco', x: hx, y: hy, vx: dx * v, vy: dy * v, r: 4, t: 0, activo: true, camara: true, dueño: c, rodando: false, dir: c.dir, parado: 0, salta: 0 };
+    J.obj.push(o);
+    RepeticionCercana.prepara('moco', o);
     tono(300, 120, 0.15, 'sine', 0.08);
     return 'retirada';
   },
@@ -306,6 +308,7 @@ Object.assign(OBJETOS, {
       const v = J.cucs.find(c => vivo(c) && !c.invisible && (o.t > 12 || c !== o.dueño) && Math.abs(c.x - o.x) < 12 && o.y > c.y - ALTO_CUC - 4 && o.y < c.y + 4);
       if (v) {
         v.moco = 2; v.mocoCara = true; daña(v, 5);
+        RepeticionCercana.impacto('moco', v.x, v.y - ALTO_CUC * 0.8);
         rotulo(pick(['¡PUAJ!', '¡EN TODA LA CARA!', '¡QUÉ ASCO!']), v.x, v.y - ALTO_CUC - 30, { tam: 1.5, col: '#9be564', vida: 70 });
         chasquido(0.15, 0.3, 600); tono(200, 90, 0.2, 'sine', 0.1);
         o.muerto = true; return;

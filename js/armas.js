@@ -231,6 +231,7 @@ function dispara(c, arma, fuerza) {
     case 'punyo': case 'patada': {
       // la animación entera (carga, golpe, aguanta y recoge); el golpe llega en el fotograma 8
       c.accion = null; c.golpe = { tipo: arma.id, t: 0 };
+      RepeticionCercana.prepara(arma.id, c);
       return 'retirada';
     }
   }
@@ -253,6 +254,8 @@ function pasoGolpe(c) {
   if (t >= 6 && t < 12 && !chocaCuerpo(c.x + c.dir * 1.6, c.y - 1)) { c.x += c.dir * 1.6; asienta(c); }
   if (t === GOLPE_TIEMPOS[0]) {
     const punyo = G0.tipo === 'punyo', alc = punyo ? 34 : 40;
+    const ix = c.x + c.dir * (punyo ? 26 : 30), iy = c.y - (punyo ? 46 : 30);
+    RepeticionCercana.impacto(G0.tipo, ix, iy);
     let alguno = false;
     for (const o of J.cucs) {
       if (o === c || o.estado === 'muerto' || o.estado === 'ahogado') continue;
@@ -264,7 +267,6 @@ function pasoGolpe(c) {
         if (punyo) empuja(o, c.dir * 3.5, -10.5, 11.1);   // el puñetazo lo manda por los aires en parábola
         else { empuja(o, c.dir * 7, 0); o.vy = 0; o.recto = PATADA_RECTO; o.giro *= 0.3; }   // la patada lo lanza recto, sin caer, y luego cae
         o.accion = { pose: 'golpe0', t: 16 }; o.rot = 0; o.giro *= 0.5;
-        const ix = c.x + c.dir * (punyo ? 26 : 30), iy = c.y - (punyo ? 46 : 30);
         for (let i = 0; i < 14; i++) { const a = rnd(0, 6.28), v = rnd(2, 5); particula({ tipo: 'chispa', x: ix, y: iy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rnd(1.2, 2.2), vida: rnd(10, 20), col: pick(['#ffffff', '#fff6c2', '#ffd23f']) }); }
         J.destellos.push({ x: ix, y: iy, r: 18, t: 0 });
         rotulo(punyo ? pick(['¡ZASCA!', '¡PAM!', '¡TOMA!']) : pick(['¡FUERA!', '¡A VOLAR!', '¡PATADÓN!']), o.x, o.y - 80, { tam: 2, grad: DEGRADADO.oro, vida: 50 });

@@ -536,14 +536,15 @@ function sitiosLibres(n, azar) {
   return puestos;
 }
 // Munición inicial para cada modo.
-const BASICAS_PROGRESIVO = ['coet', 'trodebac', 'escopeta', 'punyo', 'patada', 'boladrac', 'pasar', 'toalla'];
-const ARMAS_SIMPLE = new Set(['coet', 'trodebac', 'escopeta', 'punyo', 'patada', 'traca', 'masclet', 'cuerda', 'extintor', 'pale', 'boladrac']);
+const armaPermanente = id => id === 'boladrac' || id === 'pasar' || id === 'toalla';
+const BASICAS_PROGRESIVO = ['coet', 'trodebac', 'escopeta', 'punyo', 'patada'];
+const ARMAS_SIMPLE = new Set(['coet', 'trodebac', 'escopeta', 'punyo', 'patada', 'traca', 'masclet', 'cuerda', 'extintor', 'pale']);
 const ARMAS_NORMAL = new Set([
   ...ARMAS_SIMPLE, 'avioneta', 'mierda', 'martillo', 'escalera', 'paraguas', 'dron', 'carro', 'muelle',
 ]);
 function municionInicial(a) {
   const m = J.modoJuego ?? 1;
-  if (a.id === 'pasar' || a.id === 'toalla') return Infinity;
+  if (armaPermanente(a.id)) return Infinity;
   if (m === MODO_SIMPLE) return ARMAS_SIMPLE.has(a.id) ? a.municion : 0;
   if (m === MODO_NORMAL) return ARMAS_NORMAL.has(a.id) ? a.municion : 0;
   if (m === 3 || m === 4) return Infinity;
@@ -587,7 +588,7 @@ function etapasATope() {
 const RANDOM_PARTIDA = { normal: 9, fuerte: 3, super: 1 };
 const RANDOM_ESPECIAL = 0.25;   // en RANDOM TOTAL, probabilidad de poder usar la especial en un turno
 function armasRandom(cuantas) {
-  const vale = a => a.tipo !== 'pronto' && a.id !== 'pasar' && a.id !== 'toalla' && !a.especial && !(typeof OCULTAS !== 'undefined' && OCULTAS.has(a.id));
+  const vale = a => a.tipo !== 'pronto' && !armaPermanente(a.id) && !a.especial && !(typeof OCULTAS !== 'undefined' && OCULTAS.has(a.id));
   const sel = [];
   for (const [nivel, n] of Object.entries(cuantas)) {
     const bolsa = ARMAS.filter(a => vale(a) && nivelDe(a) === nivel);
@@ -822,6 +823,7 @@ function pasoPartida() {
     return;
   }
   if (Entrada.pulsa('pausa') && !J.menuArmas && !J.cursor) { J.pausa = true; SONIDO.menu(); return; }
+  if (RepeticionCercana.avanza()) return;
   if (J.fase === 'resumen') {
     J.faseT++;
     if (J.faseT >= Video.duracion() + 85 || (J.faseT > 12 && Entrada.pulsa('fuego'))) {
@@ -844,6 +846,7 @@ function pasoPartida() {
   J.rotulos.forEach(r => { r.t++; r.y -= r.sube; }); J.rotulos = J.rotulos.filter(r => r.t < r.vida);
   J.destellos.forEach(d => d.t++); J.destellos = J.destellos.filter(d => d.t < 8);
   J.trazas.forEach(d => d.t++); J.trazas = J.trazas.filter(d => d.t < 10);
+  RepeticionCercana.graba();
   pasoCamara();
 
   if (J.jugada && !J.jugada.final && J.jugada.daño && bandosVivos().length <= 1) {
@@ -1068,7 +1071,7 @@ function controles(c) {
 }
 // Modo una sola arma: la primera que se elige es la única de la partida, para todos y sin fin
 function fijaArmaUnica(id) {
-  if (J.modoJuego !== 4 || J.armaUnica || id === 'pasar' || id === 'toalla') return;
+  if (J.modoJuego !== 4 || J.armaUnica || armaPermanente(id)) return;
   J.armaUnica = id;
   for (const e of J.equipos) { e.arma = id; e.municion[id] = Infinity; e.cajas = {}; }
   titulo(`¡SOLO ${ARMA[id].nombre}!`, DEGRADADO.oro, 4, 140);
@@ -1256,7 +1259,7 @@ function dibujaTerreno() {
   g.imageSmoothingEnabled = z < 1.4;
   g.drawImage(Terreno.lienzo, x0, y0, x1 - x0, y1 - y0, sx, sy, (x1 - x0) * z, (y1 - y0) * z);
 }
-function dibujaPartida() {
+function dibujaEscena() {
   const esc = J.esc;
   dibujaFondo(esc);
   dibujaAgua(esc, false);
@@ -1277,6 +1280,9 @@ function dibujaPartida() {
   dibujaParticulas();
   for (const d of J.destellos) { const [x, y] = aPantalla(d.x, d.y); g.fillStyle = `rgba(255,250,220,${0.7 * (1 - d.t / 8)})`; g.beginPath(); g.arc(x, y, d.r * Z() * (0.6 + d.t / 12), 0, 7); g.fill(); }
   dibujaAgua(esc, true);
+}
+function dibujaPartida() {
+  dibujaEscena();
   // punto de mira y fuerza
   const c = J.actual;
   if (c && J.fase === 'turno' && (c.estado === 'suelo' || (c.estado === 'aire' && armaDe(c).id === 'cuerda')) && !J.menuArmas && !J.cursor && apuntable(armaDe(c))) {
@@ -1545,7 +1551,7 @@ function dibujaMechaSel(eq) {
 const OPC_MODO = ['AL AZAR', 'ELIGIENDO POR TURNOS'];
 const MODOS_JUEGO = ['PROGRESIVO', 'CHETADO', 'A TOPE', 'ARMAGEDÓN', 'UNA SOLA ARMA', 'RANDOM', 'RANDOM TOTAL', 'SIMPLE', 'NORMAL'];
 const ORDEN_MODOS = [0, MODO_SIMPLE, MODO_NORMAL, 1, 2, 3, 4, 5, 6];
-const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'EL PRIMERO ELIGE UN ARMA Y TODOS JUEGAN SOLO CON ESA', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR', 'POCAS ARMAS AL EMPEZAR · CAJAS SORPRESA', 'MÁS ARMAS · ESPECIALES EN LA RONDA 7'];
+const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'BOLA DE DRAGÓN Y UN ARMA A ELEGIR', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR Y BOLA DE DRAGÓN', 'POCAS ARMAS AL EMPEZAR · CAJAS SORPRESA', 'MÁS ARMAS · ESPECIALES EN LA RONDA 7'];
 const nombreEsc = i => i === ESCENARIOS.length ? 'AL AZAR' : ESCENARIOS[i].nombre;
 const equiposPartida = () => J.parejas ? 4 : J.mejorDeTres ? 2 : J.nEquipos;
 const FILA_JUGAR = 7;
@@ -1594,11 +1600,89 @@ function puntua(autor, c, n) {
   }
 }
 
+// Se graba una cámara aparte para repetir el contacto sin volver a simularlo.
+const RepeticionCercana = {
+  clip: null,
+  reserva: [],
+  reinicia() {
+    if (this.clip) this.reserva.push(...this.clip.antes, ...this.clip.despues);
+    this.clip = null;
+  },
+  prepara(tipo, objetivo) {
+    if (J.pantalla !== 'partida') return;
+    this.reinicia();
+    this.clip = { tipo, objetivo, antes: [], despues: [], centro: null, t: 0, lista: null };
+  },
+  impacto(tipo, x, y) {
+    const clip = this.clip;
+    if (clip?.tipo === tipo && !clip.centro) clip.centro = { x, y, instante: J.t };
+  },
+  graba() {
+    const clip = this.clip;
+    if (!clip || clip.lista) return;
+    const { centro, objetivo, tipo } = clip;
+    if (!centro && (objetivo.muerto || objetivo.estado === 'muerto')) {
+      this.reinicia();
+      return;
+    }
+    const desdeImpacto = centro ? J.t - centro.instante : 0;
+    if (centro ? desdeImpacto % 2 !== 0 : J.t % 2 !== 0) return;
+
+    const secuencia = centro ? clip.despues : clip.antes;
+    if (!centro && secuencia.length === 8) this.reserva.push(secuencia.shift());
+    const f = this.reserva.pop() || document.createElement('canvas');
+    const ancho = 480, alto = Math.min(300, Math.max(1, Math.round(ancho * PH / PW)));
+    if (f.width !== ancho || f.height !== alto) { f.width = ancho; f.height = alto; }
+
+    const contexto = g, camara = J.cam, temblor = J.temblor;
+    const frente = tipo === 'punyo' ? 26 : tipo === 'patada' ? 30 : 0;
+    const altura = tipo === 'punyo' ? 46 : tipo === 'patada' ? 30 : 0;
+    g = f.getContext('2d');
+    g.save();
+    g.setTransform(ancho / PW, 0, 0, alto / PH, 0, 0);
+    J.cam = { x: centro?.x ?? objetivo.x + (objetivo.dir || 0) * frente, y: (centro?.y ?? objetivo.y - altura) - 5, z: 4.5 };
+    J.temblor = 0;
+    try {
+      dibujaEscena();
+    } finally {
+      g.restore();
+      g = contexto;
+      J.cam = camara;
+      J.temblor = temblor;
+    }
+    secuencia.push(f);
+
+    if (centro && desdeImpacto >= 18) {
+      // Mantener el fotograma exacto del impacto antes de mostrar la reacción.
+      const [contacto, ...reaccion] = clip.despues;
+      clip.lista = [...clip.antes, contacto, contacto, contacto, contacto, ...reaccion];
+    }
+  },
+  avanza() {
+    const clip = this.clip;
+    if (!clip?.lista) return false;
+    clip.t++;
+    if (clip.t >= clip.lista.length * 5 || (clip.t > 10 && Entrada.pulsa('fuego'))) this.reinicia();
+    return true;
+  },
+  muestra() {
+    const clip = this.clip;
+    if (!clip?.lista) return false;
+    const cuadro = clip.lista[Math.floor(clip.t / 5)];
+    g.drawImage(cuadro, 0, 0, PW, PH);
+    const nombre = { punyo: 'PUÑETAZO', patada: 'PATADA', moco: 'MOCO EN LA CARA' }[clip.tipo];
+    caja(PW * 0.2, 8 * U, PW * 0.6, 32 * U, 'rgba(12,8,20,.88)', '#ffe066');
+    txt('REPETICIÓN · ' + nombre, PW / 2, 12 * U, { alinea: 'centro', col: DEGRADADO.oro });
+    txt(PULSA() + ' PARA OMITIR', PW / 2, 25 * U, { alinea: 'centro', col: '#ffffff' });
+    return true;
+  }
+};
+
 // Búfer circular de tres segundos a 12 imágenes por segundo. Nunca se vuelve a simular la jugada.
 const Video = {
   cuadros: [], pos: 0, cantidad: 0, ultimo: -Infinity,
-  reinicia() { this.pos = this.cantidad = 0; this.ultimo = -Infinity; },
-  libera() { this.reinicia(); this.cuadros.length = 0; },
+  reinicia() { this.pos = this.cantidad = 0; this.ultimo = -Infinity; RepeticionCercana.reinicia(); },
+  libera() { this.reinicia(); this.cuadros.length = 0; RepeticionCercana.reserva.length = 0; },
   graba() {
     if (J.t - this.ultimo < 5 || J.t > (J.jugada.hasta ?? Infinity) || J.fase === 'inicio') return;
     this.ultimo = J.t;
@@ -1882,6 +1966,7 @@ function dibuja() {
     case 'azar': dibujaAzar(); break;
     case 'elegir': dibujaElegir(); break;
     case 'partida':
+      if (!J.pausa && RepeticionCercana.muestra()) break;
       if (!J.pausa && J.fase === 'resumen') {
         if (J.faseT >= Video.duracion()) dibujaPartida();
         Video.muestra();

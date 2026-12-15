@@ -10,7 +10,7 @@
 // =====================================================================
 
 const cv = document.getElementById('juego');
-const g = cv.getContext('2d');
+let g = cv.getContext('2d');
 let PW = 1280, PH = 720, U = 3;   // tamaño de la pantalla en píxeles y unidad de la interfaz
 
 // El tamaño visible de verdad: en el móvil la barra del navegador y Firefox hacen que innerWidth/innerHeight mientan a veces

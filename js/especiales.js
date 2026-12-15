@@ -35,11 +35,13 @@ ICONO_DE.cerveza = 'cerveza';
 
 // Munición: la especial propia vale una vez por partida; las de las cajas son del equipo
 function quedan(c, id) {
-  if (J.armaUnica) return id === J.armaUnica || id === 'pasar' || id === 'toalla' ? Infinity : ((c.eq.cajas || {})[id] || 0);   // modo una sola arma: esa y las de las cajas
+  if (armaPermanente(id)) return Infinity;
+  if (J.armaUnica) return id === J.armaUnica ? Infinity : ((c.eq.cajas || {})[id] || 0);   // modo una sola arma: esa y las de las cajas
   const a = ARMA[id], m = c.eq.municion[id] || 0;
   return a.especial ? m + (a.de === c.id && !c.especialUsado && J.especialesListos !== false ? 1 : 0) : m;
 }
 function gasta(c, id) {
+  if (armaPermanente(id)) return;
   if (J.armaUnica) { if (id !== J.armaUnica && c.eq.cajas && c.eq.cajas[id] > 0) c.eq.cajas[id]--; return; }
   const a = ARMA[id];
   if (a.especial && a.de === c.id && !c.especialUsado && J.especialesListos !== false) { c.especialUsado = true; return; }
@@ -47,6 +49,7 @@ function gasta(c, id) {
 }
 // devuelve lo gastado si al final no se ha podido usar
 function devuelve(c, id) {
+  if (armaPermanente(id)) return;
   if (J.armaUnica) { if (id !== J.armaUnica) (c.eq.cajas = c.eq.cajas || {})[id] = ((c.eq.cajas || {})[id] || 0) + 1; return; }
   if (ARMA[id].especial) return;
   if (c.eq.municion[id] !== Infinity) c.eq.municion[id] = (c.eq.municion[id] || 0) + 1;
@@ -54,7 +57,7 @@ function devuelve(c, id) {
 // en el modo una sola arma las cajas traen armas que van de flojas a bestias según avanza la partida
 function armaCajaUnica() {
   const ronda = Math.floor((J.turnos || 0) / Math.max(1, J.equipos.length)), tope = Math.min(10, 2.5 + ronda * 0.7);
-  const vale = a => a.tipo !== 'pronto' && a.id !== J.armaUnica && a.id !== 'pasar' && a.id !== 'toalla' && (typeof OCULTAS === 'undefined' || !OCULTAS.has(a.id));
+  const vale = a => a.tipo !== 'pronto' && a.id !== J.armaUnica && !armaPermanente(a.id) && (typeof OCULTAS === 'undefined' || !OCULTAS.has(a.id));
   const nivel = a => DESTRUCCION[a.id] ?? 5;
   const L = ARMAS.filter(a => vale(a) && nivel(a) <= tope && nivel(a) >= tope - 3);
   return pick(L.length ? L : ARMAS.filter(vale)).id;
@@ -822,7 +825,7 @@ function recogeCaja(c, o) {
   } else {
     const basicas = ['traca', 'masclet', 'avioneta', 'mierda', 'carro', 'alcantarilla', 'extintor', 'pale', 'martillo',
       'mascleta', 'castillo', 'crema', 'apisonadora', 'bombona', 'taladro', 'escalera', 'paraguas', 'patinete', 'wallapop', 'ladrillos', 'dron', 'muelle',
-      'cuquis', 'ratolines', 'splinter', 'boladrac', 'borracho', 'mosquitos', 'avispero', 'planta', 'trampa', 'kinton', 'perforadora', 'amunt'];
+      'cuquis', 'ratolines', 'splinter', 'borracho', 'mosquitos', 'avispero', 'planta', 'trampa', 'kinton', 'perforadora', 'amunt'];
     const r = Math.random(), id = J.armaUnica ? armaCajaUnica() : r < 0.1 ? pick(['caloret', 'dana', 'ximobayo', 'nitdelfoc', 'petardobomba', 'ovni', 'forca', 'dragon', 'corda', 'cupido']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
     if (J.armaUnica) (c.eq.cajas = c.eq.cajas || {})[id] = (c.eq.cajas[id] || 0) + 1;
     else c.eq.municion[id] = (c.eq.municion[id] || 0) + 1;
