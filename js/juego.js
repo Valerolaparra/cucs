@@ -18,7 +18,7 @@ const DISPONIBLES = PERSONAJES.filter(p => SPR.personajes[p.id]);
 const CUCS_POR_EQUIPO = 4, VIDA_INICIAL = 100;
 const TIEMPO_TURNO = 45 * 60, TIEMPO_RETIRADA = 5 * 60;
 
-const MODO_NORMAL = 7;
+const MODO_SIMPLE = 7, MODO_NORMAL = 8;
 
 const J = {
   pantalla: 'titulo', frames: 0, t: 0,
@@ -537,10 +537,14 @@ function sitiosLibres(n, azar) {
 }
 // Munición inicial para cada modo.
 const BASICAS_PROGRESIVO = ['coet', 'trodebac', 'escopeta', 'punyo', 'patada', 'boladrac', 'pasar', 'toalla'];
-const ARMAS_NORMAL = new Set(['coet', 'trodebac', 'escopeta', 'punyo', 'patada', 'traca', 'masclet', 'cuerda', 'extintor', 'pale']);
+const ARMAS_SIMPLE = new Set(['coet', 'trodebac', 'escopeta', 'punyo', 'patada', 'traca', 'masclet', 'cuerda', 'extintor', 'pale', 'boladrac']);
+const ARMAS_NORMAL = new Set([
+  ...ARMAS_SIMPLE, 'avioneta', 'mierda', 'martillo', 'escalera', 'paraguas', 'dron', 'carro', 'muelle',
+]);
 function municionInicial(a) {
   const m = J.modoJuego ?? 1;
   if (a.id === 'pasar' || a.id === 'toalla') return Infinity;
+  if (m === MODO_SIMPLE) return ARMAS_SIMPLE.has(a.id) ? a.municion : 0;
   if (m === MODO_NORMAL) return ARMAS_NORMAL.has(a.id) ? a.municion : 0;
   if (m === 3 || m === 4) return Infinity;
   if (m === 5 || m === 6) return 0;   // random: las reparte armasRandom al empezar (o cada turno)   // una sola arma: al principio están todas, hasta que el primero elige
@@ -557,6 +561,7 @@ function ordenDesbloqueo() {
 }
 // En el modo chetado todo eso llega por rondas (una ronda = un turno de cada equipo)
 // las superdestructivas no llegan por rondas: solo en las cajas, o cuando la partida ya lleva 15 minutos
+const ETAPAS_NORMAL = [{ ronda: 7, nivel: 'especial' }];
 const ETAPAS_CHETADO = [{ ronda: 4, nivel: 'media' }, { ronda: 7, nivel: 'especial' }, { ronda: 12, nivel: 'fuerte' }, { minutos: 20, nivel: 'super' }];
 // en el modo chetado las armas de la sección BOLA DE DRAC salen casi al final: la ronda en que llega cada una
 // (la Força Universal es superdestructiva y sigue llegando con ellas)
@@ -610,13 +615,14 @@ function etapasDrac() {
   for (const id of llegan) { J.dracDado.add(id); const a = ARMA[id]; for (const e of J.equipos) e.municion[id] = Math.max(e.municion[id] || 0, a.municion > 0 ? a.municion : 1); J.nueva = { id, t: 150 }; }
   if (llegan.length) { aviso(`¡BOLA DE DRAC: ${llegan.map(id => ARMA[id].nombre).join(' Y ')}!`); titulo('¡BOLA DE DRAC!', '#ff9f1c', 4, 90); }
 }
-function etapasChetado() {
-  if ((J.modoJuego ?? 1) !== 1 || !J.equipos.length) return;
+function etapasArmas() {
+  const etapas = J.modoJuego === MODO_NORMAL ? ETAPAS_NORMAL : J.modoJuego === 1 ? ETAPAS_CHETADO : null;
+  if (!etapas || !J.equipos.length) return;
   const ronda = Math.floor(J.turnos / J.equipos.length);
   const minutos = (J.t - (J.inicioPartida ?? J.t)) / 3600 * (PARAMS.has('reloj') ? +PARAMS.get('reloj') : 1);
   const llega = e => e.minutos != null ? minutos >= e.minutos : ronda >= e.ronda;
-  while (J.etapa < ETAPAS_CHETADO.length && llega(ETAPAS_CHETADO[J.etapa])) {
-    const n = ETAPAS_CHETADO[J.etapa++].nivel;
+  while (J.etapa < etapas.length && llega(etapas[J.etapa])) {
+    const n = etapas[J.etapa++].nivel;
     if (n === 'especial') { J.especialesListos = true; aviso('¡YA SE PUEDEN USAR LAS ESPECIALES!'); titulo('¡ESPECIALES!', '#ffd23f', 4, 90); continue; }
     if (n === 'media') { for (const a of ARMAS) if (esMedia(a) && !DRAC_RONDA[a.id]) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1); aviso('¡LLEGAN MÁS ARMAS!'); titulo('¡MÁS ARMAS!', '#7ad0ff', 4, 90); continue; }
     for (const a of ARMAS) if (nivelDe(a) === n && !DRAC_RONDA[a.id]) for (const e of J.equipos) e.municion[a.id] = Math.max(e.municion[a.id] || 0, a.municion > 0 ? a.municion : 1);
@@ -697,7 +703,7 @@ function empiezaPartida(equipos, revancha = false) {
   Video.reinicia();
   J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, bando: J.enParejas ? i % 2 : i, cucs: [], sig: 0, arma: 'coet',
     municion: Object.fromEntries(ARMAS.map(a => [a.id, municionInicial(a)])) }));
-  J.armaUnica = null; J.menuUnicaAbierto = false; J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.inicioPartida = J.t; J.especialesListos = J.modoJuego !== MODO_NORMAL && J.modoJuego >= 2;
+  J.armaUnica = null; J.menuUnicaAbierto = false; J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.inicioPartida = J.t; J.especialesListos = J.modoJuego >= 2 && J.modoJuego <= 6;
   J.cucs = [];
   J.equipos.forEach((eq, i) => equipos[i].forEach(p => { const c = nuevoCuc(p, eq); eq.cucs.push(c); J.cucs.push(c); hoja(p.id); }));
   const esc = generaMapa();
@@ -747,7 +753,7 @@ function empiezaTurno() {
   J.cucs.forEach(reposa);
   J.diana = null;
   if ((J.modoJuego ?? 1) === 0 && J.turnos > 0) desbloquea();
-  etapasChetado(); etapasATope(); etapasDrac();
+  etapasArmas(); etapasATope(); etapasDrac();
   const vivos = bandosVivos();
   if (vivos.length <= 1) {
     acaba(J.equipos.find(e => e.bando === vivos[0] && vivosDe(e).length));
@@ -1537,9 +1543,9 @@ function dibujaMechaSel(eq) {
 //  Menús: título, configuración, elegir equipos, al azar y final
 // ---------------------------------------------------------------------
 const OPC_MODO = ['AL AZAR', 'ELIGIENDO POR TURNOS'];
-const MODOS_JUEGO = ['PROGRESIVO', 'CHETADO', 'A TOPE', 'ARMAGEDÓN', 'UNA SOLA ARMA', 'RANDOM', 'RANDOM TOTAL', 'NORMAL'];
-const ORDEN_MODOS = [0, MODO_NORMAL, 1, 2, 3, 4, 5, 6];
-const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'EL PRIMERO ELIGE UN ARMA Y TODOS JUEGAN SOLO CON ESA', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR', 'POCAS ARMAS AL EMPEZAR · CAJAS SORPRESA'];
+const MODOS_JUEGO = ['PROGRESIVO', 'CHETADO', 'A TOPE', 'ARMAGEDÓN', 'UNA SOLA ARMA', 'RANDOM', 'RANDOM TOTAL', 'SIMPLE', 'NORMAL'];
+const ORDEN_MODOS = [0, MODO_SIMPLE, MODO_NORMAL, 1, 2, 3, 4, 5, 6];
+const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'EL PRIMERO ELIGE UN ARMA Y TODOS JUEGAN SOLO CON ESA', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR', 'POCAS ARMAS AL EMPEZAR · CAJAS SORPRESA', 'MÁS ARMAS · ESPECIALES EN LA RONDA 7'];
 const nombreEsc = i => i === ESCENARIOS.length ? 'AL AZAR' : ESCENARIOS[i].nombre;
 const equiposPartida = () => J.parejas ? 4 : J.mejorDeTres ? 2 : J.nEquipos;
 const FILA_JUGAR = 7;
