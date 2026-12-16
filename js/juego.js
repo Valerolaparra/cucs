@@ -218,22 +218,30 @@ const OREJA = { cerdo: 12, concu: 12, edgar: 12, heman: 12, miquel: 20, moya: 20
 const TAMAÑO_CABEZA = { manza: 1.25 };
 const BARBILLA = { cerdo: 108, concu: 121, dani: 104, edgar: 112, garri: 111, heman: 108, jaume: 99, manza: 93, miquel: 117, moya: 114,
   negro: 106, pirul: 100, poti: 104, prosikito: 112, rubi: 105, salva: 108, silver: 111, timpi: 117 };
+function cabezaGusano(c, d, pose) {
+  const anda = c.andando || (c.estado === 'suelo' && Math.abs(c.vx) > 0.3);
+  const sk = anda ? Math.sin(J.t / 3.5) * 0.12 : c.estado !== 'suelo' ? -0.08 : Math.sin(J.t / 30) * 0.02;
+  const sy = 1 - (anda ? Math.abs(Math.sin(J.t / 3.5)) * 0.06 : Math.sin(J.t / 22) * 0.015);
+  // Desplazamiento de la cabeza en la postura actual y anclaje de la barbilla al cuerpo.
+  const h0 = d.heridas?.quieto0, h = d.heridas?.[pose];
+  const mx = h?.f && h0?.f ? h.f[0] - h0.f[0] : 0;
+  const my = h?.f && h0?.f ? h.f[1] - h0.f[1] : 0;
+  return {
+    cx: d.cabeza[0] + 5 + mx - OX, ey: d.cabeza[1] + 4 + my - OY,
+    chin: (BARBILLA[c.id] ?? d.cabeza[1] + 28) + 1 + my - OY,
+    x: 29 - sk * GUSANO.barbilla * sy,
+    y: GUSANO.barbilla * sy + (anda ? Math.abs(Math.sin(J.t / 3.5)) * 2 : 0),
+    k: TAMAÑO_CABEZA[c.id] || 1, sk, sy,
+  };
+}
 function dibujaGusano(c, img, d, pose) {
-  const G0 = GUSANO, cuerpo = imagenArma('gusano'), anda = c.andando || (c.estado === 'suelo' && Math.abs(c.vx) > 0.3), salta = c.estado !== 'suelo';
-  // al andar se balancea y se encoge un poco; quieto respira
-  const sk = anda ? Math.sin(J.t / 3.5) * 0.12 : salta ? -0.08 : Math.sin(J.t / 30) * 0.02, sq = anda ? Math.abs(Math.sin(J.t / 3.5)) * 0.06 : Math.sin(J.t / 22) * 0.015;
-  const sy = 1 - sq, desp = y => [-sk * y * sy, y * sy];   // dónde acaba un punto del cuerpo con ese balanceo
+  const G0 = GUSANO, cuerpo = imagenArma('gusano');
+  const { cx, ey, chin, x, y, k, sk, sy } = cabezaGusano(c, d, pose);
   g.save(); g.transform(1, 0, -sk, sy, 0, 0);
   if (cuerpo) g.drawImage(cuerpo, G0.dx, G0.dy, cuerpo.naturalWidth, cuerpo.naturalHeight);
   else { g.fillStyle = '#f3a5b4'; g.fillRect(-20, -110, 40, 110); }
   g.restore();
-  // la cabeza: su dibujo recortado por la mandíbula (la silueta del pelo es la del propio dibujo), apoyada en el cuello.
-  // La barbilla de cada uno está medida a mano en su postura quieto0; en las demás posturas se mueve lo que se mueva la frente
-  const h0 = d.heridas && d.heridas.quieto0, h = d.heridas && d.heridas[pose];
-  const [mx, my] = h && h0 && h.f && h0.f ? [h.f[0] - h0.f[0], h.f[1] - h0.f[1]] : [0, 0];
-  const cx = d.cabeza[0] + 5 + mx - OX, ey = d.cabeza[1] + 4 + my - OY, chin = (BARBILLA[c.id] ?? d.cabeza[1] + 28) + 1 + my - OY;
-  const [qx, qy] = desp(G0.barbilla), tx = 29 + qx - cx, ty = qy - chin + (anda ? Math.abs(Math.sin(J.t / 3.5)) * 2 : 0);
-  const k = TAMAÑO_CABEZA[c.id] || 1, pon = () => { g.translate(tx + cx, ty + chin); g.scale(k, k); g.translate(-cx, -chin); };   // agrandada desde la barbilla
+  const pon = () => { g.translate(x, y); g.scale(k, k); g.translate(-cx, -chin); };
   g.save(); pon();
   g.beginPath();   // por encima de los ojos todo (pelo, orejas, nuca); por debajo, solo la mandíbula hasta la barbilla
   const ej = ey - 8 + (OREJA[c.id] || 0);   // a la altura de las orejas acaba lo ancho (más abajo asoman cuellos de camisa por la nuca)
@@ -271,15 +279,51 @@ function datosHeridas(c) {
   const H = typeof HERIDAS_DATOS !== 'undefined' && HERIDAS_DATOS[c.id], im = H && imagenHeridas(c.id);
   return H && im.complete && im.naturalWidth ? [H, im] : [null, null];
 }
+// Usa los puntos de la cara de la misma pose que se está dibujando.
+function posicionSangreCara(c) {
+  const d = SPR.personajes[c.id], pose = poseDe(c);
+  const h = d.heridas?.[pose] || d.heridas?.quieto0;
+  let x = h?.b && h?.o1 ? (h.b[0] * 2 + h.o1[0]) / 3 - OX : d.cabeza[0] - OX;
+  let y = h?.b && h?.o1 ? (h.b[1] * 2 + h.o1[1]) / 3 - OY : d.cabeza[1] + 14 - OY;
+  if (J.gusano) {
+    const cabeza = cabezaGusano(c, d, pose);
+    x = cabeza.x + (x - cabeza.cx) * cabeza.k;
+    y = cabeza.y + (y - cabeza.chin) * cabeza.k;
+  }
+  x *= S * c.dir;
+  y *= S;
+  if (c.estado !== 'volando' && !c.voltereta) return [c.x + x, c.y + y];
+  const a = c.rot || 0, centro = ALTO_CUC / 2;
+  return [c.x + x * Math.cos(a) - (y + centro) * Math.sin(a),
+    c.y - centro + x * Math.sin(a) + (y + centro) * Math.cos(a)];
+}
+function dibujaOjoMorado(h) {
+  if (!h?.o1 || !h.r) return;
+  const [x, y] = [h.o1[0] - OX, h.o1[1] - OY];
+  g.save();
+  g.translate(x, y + h.r * 0.10);
+  g.rotate(-0.2);
+  g.scale(1, 0.77);
+  const r = h.r * 0.53;
+  const pigmento = g.createRadialGradient(0, -r * 0.14, 0, 0, 0, r);
+  pigmento.addColorStop(0, 'rgba(49,27,64,.79)');
+  pigmento.addColorStop(0.55, 'rgba(80,46,99,.63)');
+  pigmento.addColorStop(0.83, 'rgba(111,55,96,.31)');
+  pigmento.addColorStop(1, 'rgba(111,55,96,0)');
+  g.fillStyle = pigmento;
+  g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
 function dibujaHeridas(c, d, pose) {
   const n = nivelHeridas(c), [H, im] = datosHeridas(c);
+  const t = H?.poses[pose];
   if (n && H) {
-    const t = H.poses[pose];
     if (t && t.c && H.calcas['cab' + n]) calca(im, H.calcas['cab' + n], t.c);
     if (n === 2 && t && t.y && H.calcas.yeso) calca(im, H.calcas.yeso, t.y);
   }
-  // el moco pegado en la cara
   const h = d.heridas && d.heridas[pose];
+  if (c.ojoMorado && !(n && t?.c && H.calcas['cab' + n])) dibujaOjoMorado(h || d.heridas?.quieto0);
+  // el moco pegado en la cara
   if (h && h.r && c.mocoCara) {
     const r = h.r, b = h.b, o = h.o1, x = (b[0] + o[0]) / 2 - OX, y = (b[1] + o[1]) / 2 - OY;
     if (imagenArma('moco')) { g.save(); g.translate(x, y); g.rotate(0.3); pintaImg('moco', r * 0.95); g.restore(); }

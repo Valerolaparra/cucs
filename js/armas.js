@@ -51,7 +51,13 @@ function dibujaParticulas() {
     if (p.tipo === 'fuego') g.fillStyle = f < 0.2 ? '#fff6c2' : f < 0.45 ? '#ffb000' : f < 0.7 ? '#e83a2c' : '#3a2a2a';
     else if (p.tipo === 'humo') g.fillStyle = p.col || '#6a6470';
     else g.fillStyle = p.col || '#ffe070';
-    if (p.tipo === 'tierra' || p.tipo === 'corcho' || p.tipo === 'sangre') g.fillRect(x - r, y - r, r * 2, r * 2);
+    if (p.tipo === 'sangre') {
+      const velocidad = Math.hypot(p.vx, p.vy);
+      g.beginPath();
+      g.ellipse(x, y, Math.max(0.65, r * (1 + Math.min(1.25, velocidad / 5))),
+        Math.max(0.5, r * 0.72), Math.atan2(p.vy, p.vx), 0, Math.PI * 2);
+      g.fill();
+    } else if (p.tipo === 'tierra' || p.tipo === 'corcho') g.fillRect(x - r, y - r, r * 2, r * 2);
     else if (p.tipo === 'corazon') corazon(x, y, r, p.col);
     else { g.beginPath(); g.arc(x, y, Math.max(0.8, r), 0, Math.PI * 2); g.fill(); }
   }
@@ -266,12 +272,15 @@ function pasoGolpe(c) {
         const vidaAntes = o.vida;
         daña(o, GOLPE_DAÑO);   // los dos quitan lo mismo: cambia hacia dónde lo mandan
         if (o.vida < vidaAntes) {
-          const ySangre = clamp(iy, o.y - ALTO_CUC + 12, o.y - 20);
+          o.ojoMorado = true;
+          const [xCara, yCara] = posicionSangreCara(o);
           for (let i = 0; i < 12; i++) {
             particula({
-              tipo: 'sangre', x: o.x + rnd(-4, 4), y: ySangre + rnd(-4, 4),
-              vx: c.dir * rnd(-1.5, 5), vy: rnd(-4.5, 1), g: 0.26,
-              r: rnd(1.5, 3.4), vida: rnd(16, 29), col: pick(['#ff354c', '#d31334', '#880c25']),
+              tipo: 'sangre', x: xCara + rnd(-2, 2), y: yCara + rnd(-2, 2),
+              vx: c.dir * (i < 9 ? rnd(1.1, 5.2) : rnd(-1.7, 0.8)),
+              vy: rnd(-3.1, 1), g: 0.24,
+              r: i < 9 ? rnd(0.9, 2.5) : rnd(0.55, 1.15),
+              vida: rnd(18, 30), col: pick(['#b31929', '#8d1120', '#631019', '#d82b38']),
             });
           }
         }
