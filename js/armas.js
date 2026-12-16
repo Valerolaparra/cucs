@@ -104,6 +104,7 @@ function explota(x, y, r, dano, op = {}) {
   J.destellos.push({ x, y, r: r * 1.4, t: 0 });
   if (op.texto !== false) rotulo(op.texto || pick(['¡PUM!', '¡BUM!', '¡CATAPUM!', '¡PATAPAM!', '¡BOOM!']), x, y - r * 0.6, { tam: r > 50 ? 3 : 2, grad: DEGRADADO.fuego, vida: 45, sube: 0.8 });
   r > 40 ? SONIDO.boom() : SONIDO.fuerte();
+  if (r >= 70 && Math.random() < 0.33) muestraCita('oigo', 1);
   // a quién le llega
   for (const c of J.cucs) {
     if (c.estado === 'muerto' || c.estado === 'ahogado') continue;
@@ -287,6 +288,7 @@ function pasoGolpe(c) {
       const ddx = (o.x - c.x) * c.dir;
       if (ddx > -4 && ddx < alc && Math.abs(o.y - c.y) < 40) {
         alguno = true;
+        const porDetras = o.dir === c.dir && ddx >= 0;
         o.dir = -c.dir;                                   // se gira hacia quien le pega y encaja el golpe
         const vidaAntes = o.vida;
         daña(o, GOLPE_DAÑO);   // los dos quitan lo mismo: cambia hacia dónde lo mandan
@@ -295,6 +297,7 @@ function pasoGolpe(c) {
         o.accion = { pose: 'golpe0', t: 16 }; o.rot = 0; o.giro *= 0.5;
         if (o.vida < vidaAntes) {
           o.ojoMorado = true;
+          if (!punyo && porDetras) muestraCita('maldat', 2);
           o.sangreCaraHasta = J.t + 155;
           caraGolpeada ??= o;
           for (let i = 0; i < 13; i++) {

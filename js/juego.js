@@ -461,6 +461,7 @@ function fisicaCuc(c) {
     c.estado = 'ahogado'; c.vida = 0; c.vx = c.vy = 0; chapuzon(c.x, 30);
     rotulo('¡AL AGUA!', c.x, AGUA_Y - 60, { tam: 2, col: '#bfefff', vida: 80 });
     habla(c, pick(FRASES.agua), true, AGUA_Y - 100);
+    muestraCita(pick(['paco', 'piscinas']), 3);
     if (c === J.actual) J.acabaTurno = true;
     return;
   }
@@ -777,7 +778,7 @@ function empiezaPartida(equipos, revancha = false) {
     J.finSerie = false;
   }
   J.plantillas = equipos.map(lista => lista.slice());
-  Object.assign(J, { jugada: null, confirmar: false, parada: 0, temblor: 0, aviso: null,
+  Object.assign(J, { jugada: null, cita: null, confirmar: false, parada: 0, temblor: 0, aviso: null,
     titulo: null, foco: null, manchas: null, azul: null, alarma: 0, perreo: 0, muriendo: null, manual: 0 });
   Video.reinicia();
   J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, bando: J.enParejas ? i % 2 : i, cucs: [], sig: 0, arma: armaBase(),
@@ -857,7 +858,12 @@ function empiezaTurno() {
   let c; do { c = eq.cucs[eq.sig % eq.cucs.length]; eq.sig++; } while (!(c.vida > 0 && c.estado !== 'muerto' && c.estado !== 'ahogado' && !c.enviado));
   J.jugada = { daño: 0, rival: 0, tiro: false, lenta: 0 };
   Video.reinicia();
-  J.actual = c; J.foco = null; J.focoSuelta = false;
+  J.actual = c;
+  if (J.modoJuego === MODO_A_HOSTIAS && J.turnos === 1) muestraCita('hostias', 4);
+  if (!eq.citaUltimo && eq.cucs.length > 1 && vivosDe(eq).length === 1) {
+    eq.citaUltimo = true;
+    muestraCita('alcalde', 2);
+  } J.foco = null; J.focoSuelta = false;
   if (c.invisible) { c.invisible = false; rotulo('¡AQUÍ ESTOY!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#ffffff', vida: 60 }); }
   // estados que trae de turnos anteriores
   J.pierde = null; J.borrachera = null; J.lio = false; J.tambaleo = 0; J.manchas = null;
@@ -975,7 +981,11 @@ function pasoPartida() {
             j.cerrada = true;
             if (j.daño || j.tiro) {
               j.burla = !j.rival && j.tiro ? pick(['¡EL AIRE HA PEDIDO LA BAJA!', '¡A LA PRÓXIMA ABRE LOS OJOS!', '¡CASI LE DAS AL MAPA!']) : '';
-              J.fase = 'resumen'; J.faseT = 0; break;
+              J.fase = 'resumen'; J.faseT = 0;
+              if (Video.duracion()) muestraCita('haveu', 4);
+              else if (j.burla) muestraCita('fas', 1);
+              else if (j.tiro && j.rival > 0 && Math.random() < 0.2) muestraCita('conceto', 1);
+              break;
             }
           }
           // a veces cae una caja antes del turno siguiente
@@ -990,6 +1000,7 @@ function pasoPartida() {
         m.estado = 'muerto';
         if (J.modoJuego !== MODO_A_HOSTIAS) explota(m.x, m.y - 20, 26, 12, { texto: pick(['¡ADIÓS!', '¡HASTA LUEGO!', '¡AGUR!', '¡ME VOY!']) });
         habla(m, pick(FRASES.muere), true);
+        muestraCita(J.jugada?.final ? 'parsimonia' : 'divinamente', 2);
         J.obj.push({ tipo: 'lapida', id: m.id, x: m.x, y: m.y - 20, vx: 0, vy: -2, r: 8, fisica: true, activo: true });
         SONIDO.ko();
       }
@@ -1156,6 +1167,7 @@ function fijaArmaUnica(id) {
   titulo(`¡SOLO ${ARMA[id].nombre}!`, DEGRADADO.oro, 4, 140);
 }
 function tras(c, r) {
+  if (r && grupoDe(armaDe(c)) === 'BOLA DE DRAC') muestraCita('follon', 3);
   if (J.jugada && ['carga', 'apunta', 'directo'].includes(armaDe(c).tipo)) J.jugada.tiro = true;
   if (r === 'otra' || r === 'sigue') return;
   if (r === 'espera') { J.fase = 'espera'; J.faseT = 0; return; }
@@ -1168,6 +1180,34 @@ function espuma(c, dx, dy) {
 }
 function titulo(texto, col, tam = 5, vida = 110) { J.titulo = { texto, col, tam, vida, t: 0 }; }
 // Frases graciosas: las suyas al empezar el turno y otras al llevarse una buena, al caer al agua o al morir
+const CITAS_CUCS = {
+  alcalde: "¡Alcalde, todos somos contingentes, pero tú eres necesario!",
+  divinamente: "Se me está muriendo divinamente…",
+  parsimonia: "Qué irse, qué apagarse, con qué parsimonia.",
+  haveu: "Ho haveu vist?",
+  paco: "¡Sa matao Paco!",
+  follon: "Se va a habé un follón que no sabe ni dónde se ha metío.",
+  oigo: "¡No oigo ná!",
+  piscinas: "Tengo tres piscinas.",
+  maldat: "Hi ha molta maldat en este món!",
+  fas: "Ho fas molt bé.",
+  persona: "Mira si es buena persona.",
+  conceto: "El conceto es el conceto.",
+  hostias: "Aquí va a haber hondonadas de hostias.",
+};
+function muestraCita(id, prioridad = 0) {
+  if (J.pantalla !== 'partida' || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return;
+  const texto = CITAS_CUCS[id];
+  J.cita = { texto, prioridad, hasta: J.frames + Math.max(90, 34 + texto.length * 2.4) };
+}
+function dibujaCita() {
+  const cita = J.cita;
+  if (J.pantalla !== 'partida' || J.pausa || J.deseo || J.menuArmas || !cita || cita.hasta <= J.frames) return;
+  const tam = Math.min(1.3, Math.max(1 / U, 0.78 * PW / anchoTxt(cita.texto)));
+  const ancho = anchoTxt(cita.texto, tam), y = PH * 0.69;
+  caja((PW - ancho) / 2 - 9 * U, y - 4 * U, ancho + 18 * U, 23 * U, 'rgba(20,14,25,.89)', '#eee1ac');
+  txt(cita.texto, PW / 2, y, { tam, alinea: 'centro', col: '#fff2ca' });
+}
 const FRASES = {
   turno: ['¡ESTA VEZ SÍ QUE SÍ!', '¡AGARRAOS LOS MACHOS!', '¡QUE NO CUNDA EL PÁNICO!', '¡HOY ESTOY QUE LO PETO!', '¡ESTO ES PAN COMIDO!', '¡MIRAD Y APRENDED!', '¡ALLÁ VAMOS, TOMÁS!', '¡NI TU MADRE TE VA A RECONOCER!'],
   golpe: ['¡AY, MI MADRE!', '¡ESO NO VALE!', '¡MI ESPALDA!', '¡QUE ME HAS DADO, BURRO!', '¡ME CAGO EN LA MAR!', '¡AYYY, QUE ME ESCUECE!', '¡PERO QUÉ HACES, ANIMAL!', '¡QUE TENGO UNA EDAD!', '¡ESTO LO PAGAS EN EL LOCALITO!', '¡MAMÁÁÁ!', '¡PENALTI!', '¡SE LO VOY A DECIR A TU MADRE!', '¡ME HAS DESPEINADO!', '¡HE VISTO LA LUZ!', '¡VA, HOMBRE, VA!'],
@@ -1735,6 +1775,7 @@ const RepeticionCercana = {
       // Mantener el fotograma exacto del impacto antes de mostrar la reacción.
       const [contacto, ...reaccion] = clip.despues;
       clip.lista = [...clip.antes, contacto, contacto, contacto, contacto, ...reaccion];
+      muestraCita('haveu', 4);
     }
   },
   avanza() {
@@ -2159,6 +2200,7 @@ function dibuja() {
       break;
     case 'fin': dibujaFin(); break;
   }
+  dibujaCita();
   if (window.__error) { g.fillStyle = '#000'; g.fillRect(0, 0, PW, 30 * U); txt(window.__error.slice(0, 90), 6 * U, 8 * U, { col: '#ff6060' }); }
 }
 let ultimo = performance.now(), acumulado = 0;

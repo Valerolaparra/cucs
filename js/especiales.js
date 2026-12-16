@@ -764,6 +764,7 @@ Object.assign(OBJETOS, {
       }
       if (o.t === 70) {
         a.vida = Math.min(150, a.vida + 40); a.veneno = null;
+        if (a !== c && a.eq === c.eq) muestraCita('persona', 2);
         rotulo('+40', a.x, a.y - ALTO_CUC - 14, { col: '#7aff8a', tam: 2, vida: 80 });
         rotulo('¡QUÉ GUSTITO!', a.x, a.y - ALTO_CUC - 40, { col: '#ffb0d8', tam: 1.5, vida: 70 });
         SONIDO.campana();
