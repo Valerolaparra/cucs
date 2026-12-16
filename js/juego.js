@@ -460,6 +460,14 @@ function fisicaCuc(c) {
     anotaDaño(c, c.vida);
     c.estado = 'ahogado'; c.vida = 0; c.vx = c.vy = 0; chapuzon(c.x, 30);
     rotulo('¡AL AGUA!', c.x, AGUA_Y - 60, { tam: 2, col: '#bfefff', vida: 80 });
+    const j = J.jugada;
+    if (j && !j.cerrada) {
+      j.agua = (j.agua || 0) + 1;
+      if (j.agua === 2) muestraCita('que-nos-vamos-a-ahogar', 6, 1);
+      else if (c === J.actual && c.saltoT >= j.inicio && !c.ultimoGolpe) muestraCita('sa-tirao', 4, 1);
+      else if (c === J.actual) muestraCita('claro-que-si-campeon', 4, 1);
+      else if (c.ultimoGolpe?.turno === J.turnos && c.ultimoGolpe.tipo === 'punyo') muestraCita('jajaja-hasta-manyana', 5, 1);
+    }
     if (!muestraCita(c.cavoEnTurno === J.turnos ? ['tragame', 'houston'] : ['paco', 'piscinas', 'tragame', 'houston'], 3)) habla(c, pick(FRASES.agua), true, AGUA_Y - 100);
     if (c === J.actual) J.acabaTurno = true;
     return;
@@ -478,6 +486,11 @@ function fisicaCuc(c) {
   } else c.atasco = 0;
   c.ux = c.x; c.uy = c.y;
   if (c.estado === 'suelo') {
+    const puente = J.puenteCita;
+    if (puente && c.andando && Math.abs(c.x - puente.x) < 14 && Math.abs(c.y - puente.y) < 15) {
+      J.puenteCita = null;
+      muestraCita('molt-be-estupendo', 3, 1);
+    }
     // sigue de pie con la misma regla con la que se aterriza: si tiene suelo debajo o si no puede bajar ni un píxel
     // (si no, en algunos huecos se pasaba cada fotograma de 'suelo' a 'aire' y se veía entre dos posturas)
     const apoyado = () => pisa(c.x, c.y) || chocaCuerpo(c.x, c.y + 1);
@@ -528,6 +541,12 @@ function fisicaCuc(c) {
       c.estado = 'suelo'; c.vx = c.vy = 0; c.rot = 0; c.voltereta = null;
       if (c.accion) c.accion = null;
       c.y = ny; asienta(c);
+      if (c.ultimoGolpe?.turno === J.turnos && c.vida > 0) {
+        const { x, tipo } = c.ultimoGolpe;
+        c.ultimoGolpe = null;
+        if (tipo === 'patada' && Math.abs(c.x - x) >= Math.min(250, MW * 0.15)) muestraCita('como-un-pepino', 4, 1);
+        else if (c.y > AGUA_Y - 70) muestraCita('imposible', 4, 1);
+      }
       // aterriza flexionando las piernas y levantando un poco de polvo
       if (golpe > 1.5) {
         c.aterriza = Math.min(12, 4 + golpe * 1.5);
@@ -777,7 +796,7 @@ function empiezaPartida(equipos, revancha = false) {
     J.finSerie = false;
   }
   J.plantillas = equipos.map(lista => lista.slice());
-  Object.assign(J, { jugada: null, cita: null, confirmar: false, parada: 0, temblor: 0, aviso: null,
+  Object.assign(J, { jugada: null, cita: null, puenteCita: null, primeraCaja: false, confirmar: false, parada: 0, temblor: 0, aviso: null,
     titulo: null, foco: null, manchas: null, azul: null, alarma: 0, perreo: 0, muriendo: null, manual: 0 });
   Video.reinicia();
   J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, bando: J.enParejas ? i % 2 : i, cucs: [], sig: 0, arma: armaBase(),
@@ -855,14 +874,16 @@ function empiezaTurno() {
   J.turnos = (J.turnos || 0) + 1; J.cajaTurno = false;
   if (J.turnos % 8 === 0 && !J.obj.some(o => o.tipo === 'ximo' && !o.muerto)) Musica.toca(pick(PELEAS.filter(t => t !== Musica.actual)));
   let c; do { c = eq.cucs[eq.sig % eq.cucs.length]; eq.sig++; } while (!(c.vida > 0 && c.estado !== 'muerto' && c.estado !== 'ahogado' && !c.enviado));
-  J.jugada = { daño: 0, rival: 0, tiro: false, lenta: 0 };
+  J.jugada = { daño: 0, rival: 0, tiro: false, lenta: 0, inicio: J.t };
   Video.reinicia();
   J.actual = c;
   if (J.modoJuego === MODO_A_HOSTIAS && J.turnos === 1) muestraCita('hostias', 4, 1);
   if (!eq.citaUltimo && eq.cucs.length > 1 && vivosDe(eq).length === 1) {
     eq.citaUltimo = true;
-    muestraCita(['alcalde', 'malament', 'follon'], 2);
-  } J.foco = null; J.focoSuelta = false;
+    muestraCita(['estoy-un-poquito-nerviosa', 'alcalde', 'malament', 'follon'], 2, 1);
+  }
+  if (J.enSerie && J.turnos === 1 && J.victorias.every(v => v === 1)) muestraCita('no-estoy-preparado-senyor', 5, 1);
+  J.foco = null; J.focoSuelta = false;
   if (c.invisible) { c.invisible = false; rotulo('¡AQUÍ ESTOY!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#ffffff', vida: 60 }); }
   // estados que trae de turnos anteriores
   J.pierde = null; J.borrachera = null; J.lio = false; J.tambaleo = 0; J.manchas = null;
@@ -887,7 +908,15 @@ function acaba(eq) {
   Video.libera();
   J.pantalla = 'fin'; J.ganador = eq || null; J.t = 0;
   Musica.toca('victoria');
-  if (eq) { const v = vivosDe(eq); if (v.length) J.actual = v[0]; }
+  if (eq) {
+    const v = vivosDe(eq);
+    if (v.length) J.actual = v[0];
+    const ganadores = J.equipos.filter(e => aliados(e, eq));
+    if (J.finSerie) muestraCita('enhorabuena', 8, 1);
+    else if (J.enSerie && J.victorias.every(n => n === 1)) muestraCita('al-loro', 8, 1);
+    else if (J.enParejas && ganadores.every(e => vivosDe(e).length)) muestraCita('sou-uns-autentics-herois', 8, 1);
+    else if (ganadores.every(e => vivosDe(e).length === e.cucs.length)) muestraCita('aqui-hay-nivel', 8, 1);
+  }
 }
 function todoQuieto() {
   if (J.obj.some(o => o.activo)) return false;
@@ -949,6 +978,7 @@ function pasoPartida() {
     case 'turno':
       if (J.reloj <= 300 && J.reloj > 0 && J.reloj % 60 === 0) tono(880, 1100, 0.1, 'sine', 0.12);
       J.reloj--;   // el tiempo corre también mientras se elige arma
+      if (J.reloj === 0 && !J.jugada?.arma) muestraCita('pues-no-tengo-ni-puta-idea', 4, 1);
       if (J.reloj <= 0 || J.acabaTurno) { J.fase = 'espera'; J.faseT = 0; J.menuArmas = false; J.mechaSel = null; J.cursor = null; J.carga = null; if (c.estado === 'vuela' || c.estado === 'cava') c.estado = 'aire'; }
       break;
     case 'control':   // el carro va solo
@@ -981,7 +1011,9 @@ function pasoPartida() {
             if (j.daño || j.tiro) {
               j.burla = !j.rival && j.tiro ? pick(['¡EL AIRE HA PEDIDO LA BAJA!', '¡A LA PRÓXIMA ABRE LOS OJOS!', '¡CASI LE DAS AL MAPA!']) : '';
               J.fase = 'resumen'; J.faseT = 0;
-              if (Video.duracion()) muestraCita('haveu', 4, 1);
+              if (Video.duracion()) muestraCita(j.daño - j.rival > j.rival ? 'todo-eso-es-una-burda-manipulacion' : 'maravilloso-espectacular', 6, 1);
+              else if (j.daño - j.rival > j.rival) muestraCita('cuanto-mejor-es-peor', 4, 1);
+              else if (j.burla && j.rozo) muestraCita('casi', 4, 1);
               else if (j.burla) muestraCita(['fas', 'persona'], 1);
               else if (j.tiro && j.rival > 0 && Math.random() < 0.2) muestraCita('conceto', 1);
               break;
@@ -1027,6 +1059,7 @@ function controles(c) {
   }
   // volando con el extintor
   if (c.estado === 'vuela') {
+    if (c.y > AGUA_Y - 65 && !pisa(c.x, c.y)) muestraCita('pot-acabar-molt-malament', 3);
     const sube = tieneBorracho('arr') || Entrada.tiene('salto') || J.t - c.vuelaDesde < 25;   // al principio despega solo
     if (c.combustible > 0) {
       // un poco difícil de llevar: el chorro no siempre empuja igual, da bandazos y el viento lo mueve
@@ -1042,6 +1075,7 @@ function controles(c) {
   }
   // taladro y martillo: paran al volver a pulsar o cuando ya no queda nada que romper
   if (c.estado === 'cava') {
+    if (c.cavoEnTurno !== J.turnos && !c.cavaDir) muestraCita('molt-ben-pensat-doctor', 3, 1);
     c.cavoEnTurno = J.turnos;
     // lo que tiene delante la broca (un círculo del tamaño del túnel) o debajo del martillo
     const [ax, ay, ar] = c.cavaDir ? [c.x + c.cavaDir[0] * 34, c.y - 32 + c.cavaDir[1] * 34, 28] : [c.x, c.y + 10, 14];
@@ -1153,7 +1187,7 @@ function controles(c) {
     case 'accion':
       if (ESP[arma.id]) { gasta(c, arma.id); tras(c, ESP[arma.id](c)); break; }
       if (arma.id === 'pasar') { J.fase = 'espera'; J.faseT = 0; aviso('PASA'); }
-      if (arma.id === 'toalla') { J.jugada.rendicion = true; for (const o of eq.cucs) if (o.vida > 0) { o.vida = 0; } J.fase = 'espera'; J.faseT = 0; aviso(`LOS ${eq.nombre} SE RINDEN`); }
+      if (arma.id === 'toalla') { muestraCita('ja-esta-no-cal-dir', 6, 1); J.jugada.rendicion = true; for (const o of eq.cucs) if (o.vida > 0) { o.vida = 0; } J.fase = 'espera'; J.faseT = 0; aviso(`LOS ${eq.nombre} SE RINDEN`); }
       break;
     case 'pronto': aviso('PRÓXIMAMENTE'); break;
   }
@@ -1179,7 +1213,60 @@ function espuma(c, dx, dy) {
 }
 function titulo(texto, col, tam = 5, vida = 110) { J.titulo = { texto, col, tam, vida, t: 0 }; }
 // Frases graciosas: las suyas al empezar el turno y otras al llevarse una buena, al caer al agua o al morir
+const CITAS_APM = {
+  "a-lo-mejor-es-por-la-fotosintesis": "A lo mejor es por la fotosíntesis",
+  "aqui-hay-nivel": "Aquí hay nivel",
+  "es-lamentable-y-es-lamentable": "Es lamentable y es… lamentable",
+  "estan-ustedes-jugando": "Están ustedes jugando con fuego",
+  "aixo-es-un-delicte": "Això és un delicte!",
+  "aixo-quina-broma-es": "Això quina broma és?",
+  "al-loro": "¡Al loro! ¡Que no estamos tan mal, hombre!",
+  "casi": "¡Casi!",
+  "claro-que-si-campeon": "Claro que sí, campeón",
+  "cuidao-con-este-que-esta-loco": "Cuidao con este que está loco",
+  "como-un-pepino": "Como un pepino",
+  "cuanto-mejor-es-peor": "Cuanto mejor es peor",
+  "dame-tu-fuerza-pegaso": "Dame tu fuerza, Pegaso",
+  "donde-esta-la-pelotita": "¿Dónde está la pelotita?",
+  "efectivament": "Efectivament",
+  "en-to-lo-negro": "¡En tó lo negro!",
+  "enhorabuena": "¡Enhorabuena!",
+  "es-motiu-de-cese": "És motiu de cese",
+  "estoy-un-poquito-nerviosa": "Estoy un poquito nerviosa",
+  "fantasma": "¡Fantasma!",
+  "fuego-into-my-body": "Fuego into my body",
+  "hay-alguien-ahi": "¿Hay alguien ahí?",
+  "imposible": "¡Imposible!",
+  "ja-esta-no-cal-dir": "Ja està, no cal dir res més",
+  "jajaja-hasta-manyana": "Jajajaja, ¡hasta mañana!",
+  "mala-llet-eh": "Mala llet, eh?",
+  "maravilloso-espectacular": "Maravilloso, espectacular…",
+  "marsupielago": "¡Marsupiélago!",
+  "me-quedo-mas-a-gusto": "Me quedo más a gusto que un arbusto",
+  "molt-be-estupendo": "Molt bé, estupendo!",
+  "molt-ben-pensat-doctor": "Molt ben pensat, doctor",
+  "no-estoy-preparado-senyor": "No estoy preparado, señor",
+  "no-porta-pas-gps-voste": "No porta pas GPS, vostè?",
+  "ojo-ojo-ojo": "Ojo, ojo, ojo",
+  "ole-tu": "¡Ole tú!",
+  "pero-que-me-estas-container": "¿Pero qué me estás contáiner?",
+  "pim-pam-toma-lacasitos": "Pim pam, toma lacasitos",
+  "ponga-tres-canyas": "Ponga tres cañas",
+  "pot-acabar-molt-malament": "Pot acabar molt malament",
+  "pues-no-tengo-ni-puta-idea": "Pues no tengo ni puta idea",
+  "que-dius-ara": "Què dius ara?",
+  "que-esteu-fent": "Què esteu fent?",
+  "que-nos-vamos-a-ahogar": "¡Que nos vamos a ahogar!",
+  "sa-tirao": "¡Si sa tirao!",
+  "surrealismo": "¡Surrealismooo!",
+  "tela-eh-tela": "Tela, eh, tela",
+  "tenemos-una-cacatua": "¡Tenemos una cacatúa!",
+  "todo-eso-es-una-burda-manipulacion": "Todo eso es una burda manipulación",
+  "toma-ya": "¡Toooma ya!",
+  "sou-uns-autentics-herois": "Sou uns autèntics… herois",
+};
 const CITAS_CUCS = {
+  ...CITAS_APM,
   alcalde: "¡Alcalde, todos somos contingentes, pero tú eres necesario!",
   divinamente: "Se me está muriendo divinamente…",
   parsimonia: "Qué irse, qué apagarse, con qué parsimonia.",
@@ -1219,7 +1306,7 @@ const CITAS_SITUACION = {
   muere: ['divinamente', 'parsimonia', 'paco', 'tragame'],
 };
 function muestraCita(ids, prioridad = 0, prob = CITA_PROB) {
-  if (J.pantalla !== 'partida' || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return false;
+  if (!['partida', 'fin'].includes(J.pantalla) || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return false;
   if (prob < 1 && (J.citaUltima ?? -1e9) > J.frames - CITA_HUECO) return false;   // hace poco que ha salido otra
   if (Math.random() >= prob) return false;
   const usadas = J.citaUsada || (J.citaUsada = {});
@@ -1228,7 +1315,7 @@ function muestraCita(ids, prioridad = 0, prob = CITA_PROB) {
   const id = pick(libres), texto = CITAS_CUCS[id];
   usadas[id] = J.citaUltima = J.frames;
   J.cita = { texto, prioridad, hasta: J.frames + Math.max(90, 34 + texto.length * 2.4) };
-  vozCita(id);
+  if (!Object.hasOwn(CITAS_APM, id)) vozCita(id);
   return true;
 }
 // una frase de la situación: a veces una cita (subtítulo y voz) y si no, la normal en el bocadillo
@@ -1250,11 +1337,19 @@ function vozCita(id) {
 }
 function dibujaCita() {
   const cita = J.cita;
-  if (J.pantalla !== 'partida' || J.pausa || J.deseo || J.menuArmas || !cita || cita.hasta <= J.frames) return;
+  if (!['partida', 'fin'].includes(J.pantalla) || J.pausa || J.deseo || J.menuArmas || !cita || cita.hasta <= J.frames) return;
   const tam = Math.min(1.3, Math.max(1 / U, 0.78 * PW / anchoTxt(cita.texto)));
-  const ancho = anchoTxt(cita.texto, tam), y = PH * 0.69;
-  caja((PW - ancho) / 2 - 9 * U, y - 4 * U, ancho + 18 * U, 23 * U, 'rgba(20,14,25,.89)', '#eee1ac');
-  txt(cita.texto, PW / 2, y, { tam, alinea: 'centro', col: '#fff2ca' });
+  const lineas = [''];
+  for (const palabra of cita.texto.split(' ')) {
+    const ultima = lineas.length - 1;
+    const linea = lineas[ultima] ? lineas[ultima] + ' ' + palabra : palabra;
+    if (lineas[ultima] && anchoTxt(linea, tam) > PW * 0.85) lineas.push(palabra);
+    else lineas[ultima] = linea;
+  }
+  const ancho = Math.max(...lineas.map(linea => anchoTxt(linea, tam)));
+  const altoLinea = 14 * U, y = PH * (J.pantalla === 'fin' ? 0.86 : 0.69);
+  caja((PW - ancho) / 2 - 9 * U, y - 4 * U, ancho + 18 * U, altoLinea * lineas.length + 9 * U, 'rgba(20,14,25,.89)', '#eee1ac');
+  lineas.forEach((linea, i) => txt(linea, PW / 2, y + i * altoLinea, { tam, alinea: 'centro', col: '#fff2ca' }));
 }
 const FRASES = {
   turno: ['¡ESTA VEZ SÍ QUE SÍ!', '¡AGARRAOS LOS MACHOS!', '¡QUE NO CUNDA EL PÁNICO!', '¡HOY ESTOY QUE LO PETO!', '¡ESTO ES PAN COMIDO!', '¡MIRAD Y APRENDED!', '¡ALLÁ VAMOS, TOMÁS!', '¡NI TU MADRE TE VA A RECONOCER!'],
@@ -1314,7 +1409,9 @@ function cursorObjetivo(c, arma) {
     const ang = PALE_ANG[k.ang] * Math.PI / 180;
     if (J.cucs.some(o => o.estado !== 'muerto' && Math.abs(o.x - k.x) < 44 && Math.abs(o.y - ALTO_CUC / 2 - k.y) < 44)) { aviso('HAY ALGUIEN EN MEDIO'); return; }
     gasta(c, 'pale'); J.palesTurno++;
+    const esPuente = k.ang === 0 && !Terreno.solido(k.x, k.y + 8);
     Terreno.pega(imagenPale(), k.x, k.y, ang);
+    if (esPuente) J.puenteCita = { x: k.x, y: k.y };
     tono(300, 200, 0.12, 'square', 0.08); chasquido(0.1, 0.3, 900);
     J.cursor = null;
   }
@@ -1753,7 +1850,22 @@ function anotaDaño(c, cantidad) {
   if (!autor || !j || j.cerrada || j.rendicion || c.vida <= 0 || J.pantalla !== 'partida') return;
   const n = Math.min(c.vida, cantidad);
   j.daño += n;
-  if (!aliados(c.eq, autor.eq)) j.rival += n;
+  if (!aliados(c.eq, autor.eq)) {
+    j.rival += n;
+    if (autor.ultimoAtacante === c) {
+      autor.ultimoAtacante = null;
+      muestraCita('me-quedo-mas-a-gusto', 4, 1);
+    }
+    c.ultimoAtacante = autor;
+    if (n === c.vida) {
+      j.bajas = (j.bajas || 0) + 1;
+      if (j.bajas === 3) muestraCita('ponga-tres-canyas', 6, 1);
+      else if (J.enParejas) muestraCita('ole-tu', 4, 1);
+    }
+  } else if (n === c.vida) {
+    if (c === autor && j.arma && c.y <= AGUA_Y + 8) muestraCita('es-lamentable-y-es-lamentable', 5, 1);
+    else if (c.eq !== autor.eq && J.enParejas) muestraCita('es-motiu-de-cese', 5, 1);
+  }
   if (j.daño >= 200 && !j.hasta) j.hasta = J.t + 65;
   puntua(autor, c, n);
 }
@@ -1823,7 +1935,8 @@ const RepeticionCercana = {
       // Mantener el fotograma exacto del impacto antes de mostrar la reacción.
       const [contacto, ...reaccion] = clip.despues;
       clip.lista = [...clip.antes, contacto, contacto, contacto, contacto, ...reaccion];
-      muestraCita('haveu', 4, 1);
+      const cita = { punyo: 'toma-ya', patada: 'tela-eh-tela', moco: 'pero-que-me-estas-container' }[tipo];
+      muestraCita(cita, 5, 1);
     }
   },
   avanza() {

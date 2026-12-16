@@ -821,6 +821,7 @@ Object.assign(OBJETOS, {
 function recogeCaja(c, o) {
   o.muerto = true;
   if (o.clase === 'vida') {
+    muestraCita('a-lo-mejor-es-por-la-fotosintesis', 3, 1);
     c.vida = Math.min(150, c.vida + 30); c.veneno = null;
     rotulo('+30', c.x, c.y - ALTO_CUC - 14, { col: '#7aff8a', tam: 2, vida: 80 });
     aviso(`${c.p.nombre} SE CURA`);
@@ -840,6 +841,10 @@ function recogeCaja(c, o) {
   SONIDO.ok(); for (let i = 0; i < 12; i++) particula({ tipo: 'chispa', x: o.x, y: o.y - 10, vx: rnd(-2, 2), vy: rnd(-3, -0.5), r: 1.5, vida: 30, col: pick(['#ffffff', '#ffe070']) });
 }
 function soltarCaja() {
+  if (!J.primeraCaja) {
+    J.primeraCaja = true;
+    if (['islas', 'islasConPuentes', 'archipielago', 'dosislas'].includes(Terreno.plantilla)) muestraCita('marsupielago', 3, 1);
+  }
   let x = rnd(150, MW - 150);
   for (let k = 0; k < 20; k++) { const y = Terreno.sueloBajo(x, 0); if (y < AGUA_Y) break; x = rnd(150, MW - 150); }
   const suelo = Terreno.sueloBajo(x, 0);
