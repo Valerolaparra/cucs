@@ -460,8 +460,7 @@ function fisicaCuc(c) {
     anotaDaño(c, c.vida);
     c.estado = 'ahogado'; c.vida = 0; c.vx = c.vy = 0; chapuzon(c.x, 30);
     rotulo('¡AL AGUA!', c.x, AGUA_Y - 60, { tam: 2, col: '#bfefff', vida: 80 });
-    habla(c, pick(FRASES.agua), true, AGUA_Y - 100);
-    muestraCita(c.cavoEnTurno === J.turnos ? 'tragame' : pick(['paco', 'piscinas']), 3);
+    if (!muestraCita(c.cavoEnTurno === J.turnos ? ['tragame', 'houston'] : ['paco', 'piscinas', 'tragame', 'houston'], 3)) habla(c, pick(FRASES.agua), true, AGUA_Y - 100);
     if (c === J.actual) J.acabaTurno = true;
     return;
   }
@@ -859,10 +858,10 @@ function empiezaTurno() {
   J.jugada = { daño: 0, rival: 0, tiro: false, lenta: 0 };
   Video.reinicia();
   J.actual = c;
-  if (J.modoJuego === MODO_A_HOSTIAS && J.turnos === 1) muestraCita('hostias', 4);
+  if (J.modoJuego === MODO_A_HOSTIAS && J.turnos === 1) muestraCita('hostias', 4, 1);
   if (!eq.citaUltimo && eq.cucs.length > 1 && vivosDe(eq).length === 1) {
     eq.citaUltimo = true;
-    muestraCita(pick(['alcalde', 'malament']), 2);
+    muestraCita(['alcalde', 'malament', 'follon'], 2);
   } J.foco = null; J.focoSuelta = false;
   if (c.invisible) { c.invisible = false; rotulo('¡AQUÍ ESTOY!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#ffffff', vida: 60 }); }
   // estados que trae de turnos anteriores
@@ -945,7 +944,7 @@ function pasoPartida() {
       break;
     case 'inicio':
       if (J.pierde) { if (J.faseT === 2) aviso(J.pierde.texto); if (J.faseT > 150) { J.pierde.fin(); J.pierde = null; J.fase = 'espera'; J.faseT = 0; } break; }
-      if (J.faseT > 70 || (J.faseT > 15 && (Entrada.pulsa('fuego') || Entrada.pulsa('izq') || Entrada.pulsa('der') || Entrada.pulsa('salto') || Entrada.pulsa('armas')))) { J.fase = 'turno'; J.faseT = 0; Entrada.limpia(); if (Math.random() < 0.6) habla(J.actual, pick(frasesDe(J.actual))); }
+      if (J.faseT > 70 || (J.faseT > 15 && (Entrada.pulsa('fuego') || Entrada.pulsa('izq') || Entrada.pulsa('der') || Entrada.pulsa('salto') || Entrada.pulsa('armas')))) { J.fase = 'turno'; J.faseT = 0; Entrada.limpia(); if (Math.random() < 0.6) frase(J.actual, 'turno', frasesDe(J.actual)); }
       break;
     case 'turno':
       if (J.reloj <= 300 && J.reloj > 0 && J.reloj % 60 === 0) tono(880, 1100, 0.1, 'sine', 0.12);
@@ -982,8 +981,8 @@ function pasoPartida() {
             if (j.daño || j.tiro) {
               j.burla = !j.rival && j.tiro ? pick(['¡EL AIRE HA PEDIDO LA BAJA!', '¡A LA PRÓXIMA ABRE LOS OJOS!', '¡CASI LE DAS AL MAPA!']) : '';
               J.fase = 'resumen'; J.faseT = 0;
-              if (Video.duracion()) muestraCita('haveu', 4);
-              else if (j.burla) muestraCita('fas', 1);
+              if (Video.duracion()) muestraCita('haveu', 4, 1);
+              else if (j.burla) muestraCita(['fas', 'persona'], 1);
               else if (j.tiro && j.rival > 0 && Math.random() < 0.2) muestraCita('conceto', 1);
               break;
             }
@@ -999,8 +998,7 @@ function pasoPartida() {
         const m = J.muriendo;
         m.estado = 'muerto';
         if (J.modoJuego !== MODO_A_HOSTIAS) explota(m.x, m.y - 20, 26, 12, { texto: pick(['¡ADIÓS!', '¡HASTA LUEGO!', '¡AGUR!', '¡ME VOY!']) });
-        habla(m, pick(FRASES.muere), true);
-        muestraCita(J.jugada?.final ? 'parsimonia' : 'divinamente', 2);
+        if (!muestraCita(J.jugada?.final ? ['parsimonia', 'divinamente'] : ['divinamente', 'paco', 'parsimonia', 'tragame'], 2)) habla(m, pick(FRASES.muere), true);
         J.obj.push({ tipo: 'lapida', id: m.id, x: m.x, y: m.y - 20, vx: 0, vy: -2, r: 8, fisica: true, activo: true });
         SONIDO.ko();
       }
@@ -1150,7 +1148,7 @@ function controles(c) {
       if (ESP[arma.id]) { gasta(c, arma.id); tras(c, ESP[arma.id](c)); break; }
       gasta(c, arma.id);
       if (arma.id === 'extintor') { if (J.extintorUsado) { aviso('UNA VEZ POR TURNO'); devuelve(c, arma.id); break; } J.extintorUsado = true; c.estado = 'vuela'; c.combustible = 100; c.vy = -3; c.y -= 3; c.vuelaDesde = J.t; SONIDO.especial(); }
-      if (arma.id === 'martillo') { c.estado = 'cava'; c.cavaT = 420; c.cavaDir = null; c.cavaDesde = J.t; c.cavaVacio = 0; muestraCita('pala', 2); }
+      if (arma.id === 'martillo') { c.estado = 'cava'; c.cavaT = 420; c.cavaDir = null; c.cavaDesde = J.t; c.cavaVacio = 0; muestraCita(['pala', 'arrancarlo'], 2); }
       break;
     case 'accion':
       if (ESP[arma.id]) { gasta(c, arma.id); tras(c, ESP[arma.id](c)); break; }
@@ -1168,7 +1166,7 @@ function fijaArmaUnica(id) {
   titulo(`¡SOLO ${ARMA[id].nombre}!`, DEGRADADO.oro, 4, 140);
 }
 function tras(c, r) {
-  if (r && grupoDe(armaDe(c)) === 'BOLA DE DRAC') muestraCita('follon', 3);
+  if (r && grupoDe(armaDe(c)) === 'BOLA DE DRAC') muestraCita(['follon', 'hostias', 'alcalde'], 3);
   if (J.jugada && ['carga', 'apunta', 'directo'].includes(armaDe(c).tipo)) J.jugada.tiro = true;
   if (r === 'otra' || r === 'sigue') return;
   if (r === 'espera') { J.fase = 'espera'; J.faseT = 0; return; }
@@ -1210,11 +1208,33 @@ const CITAS_CUCS = {
   houston: "Houston, tenim un problema.",
   tomate: "¡Toma tomate!",
 };
-function muestraCita(id, prioridad = 0) {
-  if (J.pantalla !== 'partida' || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return;
-  const texto = CITAS_CUCS[id];
+// Las citas salen de vez en cuando, no siempre: cada situación tiene varias posibles y se elige una al azar,
+// la misma no se repite en unos minutos y entre una y otra pasa un rato. Devuelve true si ha salido.
+const CITA_PROB = 0.5, CITA_HUECO = 20 * 60, CITA_REPITE = 4 * 60 * 60;
+// las que pueden sustituir a una frase normal del bocadillo, según lo que pase
+const CITAS_SITUACION = {
+  turno: ['alcalde', 'malament', 'follon', 'conceto', 'hostias', 'pala'],
+  golpe: ['cagat', 'oigo', 'nosPegan', 'enganyifa', 'malament', 'castanya', 'calli'],
+  agua: ['tragame', 'paco', 'piscinas', 'houston'],
+  muere: ['divinamente', 'parsimonia', 'paco', 'tragame'],
+};
+function muestraCita(ids, prioridad = 0, prob = CITA_PROB) {
+  if (J.pantalla !== 'partida' || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return false;
+  if (prob < 1 && (J.citaUltima ?? -1e9) > J.frames - CITA_HUECO) return false;   // hace poco que ha salido otra
+  if (Math.random() >= prob) return false;
+  const usadas = J.citaUsada || (J.citaUsada = {});
+  const libres = [].concat(ids).filter(id => CITAS_CUCS[id] && (usadas[id] ?? -1e9) <= J.frames - CITA_REPITE);
+  if (!libres.length) return false;
+  const id = pick(libres), texto = CITAS_CUCS[id];
+  usadas[id] = J.citaUltima = J.frames;
   J.cita = { texto, prioridad, hasta: J.frames + Math.max(90, 34 + texto.length * 2.4) };
   vozCita(id);
+  return true;
+}
+// una frase de la situación: a veces una cita (subtítulo y voz) y si no, la normal en el bocadillo
+function frase(c, situacion, lista, siempre, y) {
+  if (muestraCita(CITAS_SITUACION[situacion], 1, 0.3)) return;
+  habla(c, pick(lista), siempre, y);
 }
 // la voz de cada cita: musica/citas/<id>.mp3 (si no está, solo sale el subtítulo)
 const VOCES_CITAS = {};
@@ -1803,7 +1823,7 @@ const RepeticionCercana = {
       // Mantener el fotograma exacto del impacto antes de mostrar la reacción.
       const [contacto, ...reaccion] = clip.despues;
       clip.lista = [...clip.antes, contacto, contacto, contacto, contacto, ...reaccion];
-      muestraCita('haveu', 4);
+      muestraCita('haveu', 4, 1);
     }
   },
   avanza() {

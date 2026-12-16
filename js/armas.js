@@ -107,9 +107,9 @@ function explota(x, y, r, dano, op = {}) {
   if (dano > 0) {
     const cerca = J.cucs.some(c => vivo(c) && Math.hypot(c.x - x, c.y - y) < 38);
     const desdeArriba = J.cucs.some(c => vivo(c) && y < c.y - ALTO_CUC && Math.hypot(c.x - x, c.y - ALTO_CUC / 2 - y) < ALCANCE_ONDA * (r + ALTO_CUC / 2));
-    if (cerca && Math.random() < 0.45) muestraCita('cagat', 1);
-    else if (desdeArriba && Math.random() < 0.45) muestraCita('enganyifa', 1);
-    else if (r >= 70 && Math.random() < 0.33) muestraCita('oigo', 1);
+    if (cerca) muestraCita(['cagat', 'oigo', 'malament'], 1, 0.35);
+    else if (desdeArriba) muestraCita(['enganyifa', 'cagat'], 1, 0.35);
+    else if (r >= 70) muestraCita(['oigo', 'follon'], 1, 0.3);
   }
   // a quién le llega
   const equiposGolpeados = new Map();
@@ -132,14 +132,14 @@ function explota(x, y, r, dano, op = {}) {
       if (acumulado) acumulado.set(c, previo + vidaAntes - c.vida);
       if (c.vida < vidaAntes) {
         equiposGolpeados.set(c.eq, (equiposGolpeados.get(c.eq) || 0) + 1);
-        if (c === op.dueno) muestraCita('consta', 3);
+        if (c === op.dueno) muestraCita(['consta', 'tragame', 'houston'], 3);
       }
     }
     const nx = (cx - x) / (d || 1), ny = (cy - y) / (d || 1);
     const fuerza = (op.empuje ?? 1) * empujeOnda(r) * f;
     if (f > 0.03) empuja(c, nx * fuerza, ny * fuerza - 3.2 * f);
   }
-  if ([...equiposGolpeados.values()].some(n => n >= 2)) muestraCita('nosPegan', 2);
+  if ([...equiposGolpeados.values()].some(n => n >= 2)) muestraCita(['nosPegan', 'hostias', 'follon'], 2);
   // los objetos también saltan, y las mierdas y masclets cercanos se disparan
   for (const o of J.obj) {
     if (o.muerto) continue;
@@ -168,12 +168,12 @@ function chapuzon(x, r = 20) {
 function daña(c, n) {
   if (n <= 0 || c.estado === 'muerto' || c.estado === 'ahogado' || c.invisible) return;
   anotaDaño(c, n);
-  if (J.actual && c !== J.actual && aliados(c.eq, J.actual.eq)) muestraCita('dispensi', 3);
+  if (J.actual && c !== J.actual && aliados(c.eq, J.actual.eq)) muestraCita(['dispensi', 'persona', 'consta'], 3);
   c.vida = Math.max(0, c.vida - n);
   c.dañoTurno += n;
   if (J.fase !== 'inicio') J.foco = { c, t: J.t };
   rotulo('-' + n, c.x, c.y - ALTO_CUC - 14, { col: c.eq.col, tam: 2, vida: 80, sube: 0.6 });
-  if (n >= 12 && c.vida > 0 && Math.random() < 0.55 && typeof habla === 'function') habla(c, pick(FRASES.golpe));
+  if (n >= 12 && c.vida > 0 && Math.random() < 0.55 && typeof frase === 'function') frase(c, 'golpe', FRASES.golpe);
   if (c === J.actual && J.fase === 'turno') J.acabaTurno = true;   // si te haces daño a ti mismo, se acaba el turno
 }
 // Tope para todos los empujones: aunque se sumen varios (los petardos de la traca, la bola atómica...) nadie sale
@@ -244,7 +244,7 @@ function dispara(c, arma, fuerza) {
       return 'proyectil';
     }
     case 'trodebac': case 'traca': {
-      if (arma.id === 'traca') muestraCita('falles', 2);
+      if (arma.id === 'traca') muestraCita(['falles', 'tomate'], 2);
       const v = 3 + fuerza * 14;
       J.obj.push({ tipo: arma.id, x: hx, y: hy, vx: dx * v, vy: dy * v, t: 0, dueño: c, activo: true, r: 3, giro: c.dir * 0.3, rot: 0,
         mecha: Math.round(mechaDe(c.eq, 'traca') * 60 * LENTO) });
@@ -311,8 +311,8 @@ function pasoGolpe(c) {
         o.accion = { pose: 'golpe0', t: 16 }; o.rot = 0; o.giro *= 0.5;
         if (o.vida < vidaAntes) {
           o.ojoMorado = true;
-          if (punyo && Math.random() < 0.42) muestraCita('calli', 4);
-          if (!punyo) muestraCita(porDetras ? 'maldat' : 'castanya', 3);
+          if (punyo) muestraCita(['calli', 'castanya', 'tomate'], 3, 0.4);
+          if (!punyo) muestraCita(porDetras ? ['maldat', 'enganyifa'] : ['castanya', 'tomate', 'calli'], 3);
           o.sangreCaraHasta = J.t + 155;
           caraGolpeada ??= o;
           for (let i = 0; i < 13; i++) {
@@ -505,7 +505,7 @@ const OBJETOS = {
         else if (o.salta < 2) { o.vy = -4.6; o.vx = o.dir * 1.6; o.suelo = false; o.salta++; o.y -= 2; }
         else {
           o.dir *= -1; o.salta = 0;
-          if (!o.citaAtasco) { o.citaAtasco = true; muestraCita('arrancarlo', 2); }
+          if (!o.citaAtasco) { o.citaAtasco = true; muestraCita(['arrancarlo', 'houston', 'malament'], 2); }
         }
       } else fisicaObjeto(o, 0.2, 0.8);
       if (o.t % 8 === 0) tono(110, 100, 0.05, 'square', 0.03);
