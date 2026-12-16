@@ -605,7 +605,7 @@ Object.assign(OBJETOS, {
       if (o.t % 7 === 0 && o.n < COMIDA_N) {
         o.n++;
         const z = Z(), x = o.x + rnd(-COMIDA_ANCHO, COMIDA_ANCHO);
-        J.obj.push({ tipo: 'comida', img: pick(['alita', 'alita', 'hamburguesa', 'muslo', 'patatas']), x, y: Math.min(J.cam.y - PH / z / 2, Terreno.sueloBajo(x, 0) - 300) - 40, vx: rnd(-0.5, 0.5), vy: rnd(1, 3), rot: rnd(0, 6), giro: rnd(-0.15, 0.15), t: 0, activo: true, camara: o.n === 1 });
+        J.obj.push({ tipo: 'comida', img: pick(['alita', 'alita', 'hamburguesa', 'muslo', 'patatas']), x, y: Math.max(Terreno.cielo(x) + 10, Math.min(J.cam.y - PH / z / 2, Terreno.sueloCielo(x) - 300) - 40), vx: rnd(-0.5, 0.5), vy: rnd(1, 3), rot: rnd(0, 6), giro: rnd(-0.15, 0.15), t: 0, activo: true, camara: o.n === 1 });
       }
       if (o.n >= COMIDA_N) o.muerto = true;
     },

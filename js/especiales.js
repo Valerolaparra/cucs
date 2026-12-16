@@ -846,9 +846,9 @@ function soltarCaja() {
     if (['islas', 'islasConPuentes', 'archipielago', 'dosislas'].includes(Terreno.plantilla)) muestraCita('marsupielago', 3, 1);
   }
   let x = rnd(150, MW - 150);
-  for (let k = 0; k < 20; k++) { const y = Terreno.sueloBajo(x, 0); if (y < AGUA_Y) break; x = rnd(150, MW - 150); }
-  const suelo = Terreno.sueloBajo(x, 0);
-  J.obj.push({ tipo: 'caja', clase: Math.random() < 0.35 ? 'vida' : 'armas', x, y: Math.max(-60, suelo - 380), vx: 0, vy: 0, r: 11, paracaidas: true, activo: true, camara: true, t: 0 });
+  for (let k = 0; k < 20; k++) { const y = Terreno.sueloCielo(x); if (y < AGUA_Y && Terreno.bajoTecho(x)) break; x = rnd(150, MW - 150); }
+  const suelo = Terreno.sueloCielo(x), techo = Terreno.cielo(x);
+  J.obj.push({ tipo: 'caja', clase: Math.random() < 0.35 ? 'vida' : 'armas', x, y: Math.max(techo ? techo + 14 : -60, suelo - 380), vx: 0, vy: 0, r: 11, paracaidas: true, activo: true, camara: true, t: 0 });
   tono(700, 900, 0.15, 'triangle', 0.08);
 }
 

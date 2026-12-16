@@ -120,16 +120,16 @@ function soltarBola(numero) {
   const reaparece = numero !== undefined;
   if (!libres.length || (reaparece && !libres.includes(numero))) return false;
 
-  let x = rnd(150, MW - 150), suelo = Terreno.sueloBajo(x, 0);
+  let x = rnd(150, MW - 150), suelo = Terreno.sueloCielo(x);
   for (let k = 0; k < 20; k++) {
-    if (suelo < AGUA_Y - (reaparece ? 65 : 0)) break;
+    if (suelo < AGUA_Y - (reaparece ? 65 : 0) && Terreno.bajoTecho(x)) break;
     x = rnd(150, MW - 150);
-    suelo = Terreno.sueloBajo(x, 0);
+    suelo = Terreno.sueloCielo(x);
   }
   // Si el terreno está muy destruido, buscar cualquier apoyo que quede sobre el agua.
   if (reaparece && suelo >= AGUA_Y - 65) {
     for (let px = 20; px < MW - 20; px += 12) {
-      const apoyo = Terreno.sueloBajo(px, 0);
+      const apoyo = Terreno.sueloCielo(px);
       if (apoyo >= suelo) continue;
       x = px; suelo = apoyo;
       if (suelo < AGUA_Y - 65) break;
@@ -137,7 +137,8 @@ function soltarBola(numero) {
   }
 
   const n = numero ?? pick(libres);
-  J.obj.push({ tipo: 'caja', clase: 'bola', n, x, y: Math.max(-60, suelo - 380), vx: 0, vy: 0, r: 9, paracaidas: true, activo: true, camara: true, t: 0 });
+  const techo = Terreno.cielo(x);
+  J.obj.push({ tipo: 'caja', clase: 'bola', n, x, y: Math.max(techo ? techo + 12 : -60, suelo - 380), vx: 0, vy: 0, r: 9, paracaidas: true, activo: true, camara: true, t: 0 });
   aviso(reaparece ? `¡VUELVE LA BOLA DEL DRAC DE ${n} ${n === 1 ? 'ESTRELLA' : 'ESTRELLAS'}!` : '¡CAE UNA BOLA DEL DRAC!');
   tono(900, 1300, 0.2, 'triangle', 0.08);
   return true;

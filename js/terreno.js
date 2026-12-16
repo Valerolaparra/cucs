@@ -471,18 +471,19 @@ const Terreno = {
       for (let intento = 0; intento < 40 && !ok; intento++) {
         x = 200 + R() * (MW - 400);
         const altura = porPisos ? this.alturas[k % this.alturas.length] : 0;
-        const suelo = this.sueloBajo(x, porPisos ? altura - 45 * this.escala : 0);
+        const suelo = this.sueloBajo(x, porPisos ? altura - 45 * this.escala : this.cielo(x));
         if (this.decorados.some(o => Math.abs(o.x - x) < 150 && (!porPisos || Math.abs(o.suelo - suelo) < 90))) continue;
         if (porPisos && (Math.abs(suelo - altura) > 40 * this.escala ||
             [-w / 3, 0, w / 3].some(dx => !this.solido(x + dx, suelo + 5) ||
               this.solido(x + dx, suelo - 6) || this.solido(x + dx, suelo - h - 12)))) continue;
         if (deco && suelo >= AGUA_Y - 20) continue;   // los decorados siempre de pie en el suelo
+        if (deco && this.techado() && (!this.bajoTecho(x) || [-w / 3, 0, w / 3].some(dx => this.solido(x + dx, suelo - h - 8)))) continue;   // y que quepan bajo el techo
         if (deco) { apoyo = suelo; y = suelo - h / 2 + h * 0.06 + 4; ok = true; continue; }   // de pie, con la base un poco hundida
         // lo demás, medio enterrado en cualquier borde (arriba, en una pared o colgando de un saliente) y torcido
-        const y0 = 150 + R() * (AGUA_Y - 260);
+        const techo = this.cielo(x), y0 = Math.max(150 + R() * (AGUA_Y - 260), techo);
         let yy = y0; while (yy < AGUA_Y - 40 && !this.solido(x, yy)) yy++;
         if (yy >= AGUA_Y - 40) continue;
-        if (this.solido(x, y0)) { yy = y0; while (yy > 20 && this.solido(x, yy)) yy--; if (yy <= 20) continue; }   // empezó dentro: busca el borde hacia arriba
+        if (this.solido(x, y0)) { yy = y0; while (yy > 20 && this.solido(x, yy)) yy--; if (yy <= Math.max(20, techo)) continue; }   // empezó dentro: busca el borde hacia arriba
         const [nx, ny] = this.normal(x, yy, 10), hunde = Math.max(w, h) * (0.18 + R() * 0.14);
         // la normal apunta hacia fuera de la tierra: el centro va un poco hacia dentro, y el objeto sale hacia fuera, torcido
         x -= nx * (Math.max(w, h) / 2 - hunde); y = yy - ny * (Math.max(w, h) / 2 - hunde);
@@ -747,4 +748,19 @@ const Terreno = {
     for (let yy = Math.max(0, y | 0); yy < MH; yy++) if (this.solido(x, yy)) return yy;
     return MH;
   },
+
+  // En los mapas cerrados por arriba, lo que cae del cielo empieza debajo del techo (si no, se queda encima)
+  cielo(x) {
+    if (!this.techado()) return 0;
+    // desde la altura de la cueva hacia arriba, hasta tocar el techo (así no cuentan los huecos dentro de la roca del techo)
+    let yy = MH * 0.45 | 0;
+    if (this.solido(x, yy)) return 0;   // una columna de roca
+    while (yy > 0 && !this.solido(x, yy)) yy--;
+    return yy > 0 ? yy + 1 : 0;
+  },
+  techado() { return ['cueva', 'caverna'].includes(this.plantilla); },
+  // sitio bueno para soltar algo desde arriba: en los mapas con techo, solo donde hay techo (no por los agujeros)
+  bajoTecho(x) { return !this.techado() || this.cielo(x) > 0; },
+  // el suelo donde cae algo que viene del cielo
+  sueloCielo(x) { return this.sueloBajo(x, this.cielo(x)); },
 };

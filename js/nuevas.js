@@ -256,7 +256,7 @@ Object.assign(OBJETOS, {
       // la traca final: truenos seguidos en el suelo de la zona
       const fin = 30 * 6 + 120;
       if (o.t > fin && o.t <= fin + 60 && o.t % 6 === 0) {
-        const x = o.cx + rnd(-400, 400), y = Terreno.sueloBajo(x, 0);
+        const x = o.cx + rnd(-400, 400), y = Terreno.sueloCielo(x);
         if (y < AGUA_Y) explota(x, y, 30, 18, { texto: pick(['¡PUM!', '¡BUM!', '¡TRO!']), empuje: 0.7 });
         J.temblor = Math.max(J.temblor, 12);
       }

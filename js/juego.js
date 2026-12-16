@@ -24,6 +24,7 @@ const J = {
   pantalla: 'titulo', frames: 0, t: 0,
   // configuración
   parejas: false, mejorDeTres: false, nEquipos: 2, modo: 0, modoJuego: MODO_NORMAL, escenario: 0, filaCfg: 0, gusano: (() => { try { return !!localStorage.getItem('cucs_gusano'); } catch (e) { return false; } })(),
+  frases: (() => { try { return localStorage.getItem('cucs_frases') !== 'no'; } catch (e) { return true; } })(),
   // partida
   cucs: [], equipos: [], obj: [], part: [], rotulos: [], destellos: [], trazas: [],
   viento: 0, temblor: 0, actual: null, fase: 'inicio', faseT: 0, reloj: 0, turnoEq: -1,
@@ -1054,7 +1055,7 @@ function controles(c) {
     J.menuUnicaAbierto = true; J.menuArmas = true; J.diana = null; J.lista = listaArmas(c); J.selArma = Math.max(0, J.lista.findIndex(a => a.id === eq.arma));
     return;
   }
-  if (J.fase === 'turno' && Entrada.pulsa('armas') && c.estado === 'suelo' && J.carga === null) {
+  if (J.fase === 'turno' && Entrada.pulsa('armas') && c.estado === 'suelo' && J.carga === null && !(c.disparos > 0)) {   // con el segundo corcho pendiente no se cambia de arma
     J.menuArmas = true; J.diana = null; J.lista = listaArmas(c); J.selArma = Math.max(0, J.lista.findIndex(a => a.id === eq.arma)); SONIDO.menu(); return;
   }
   // volando con el extintor
@@ -1133,7 +1134,8 @@ function controles(c) {
   if (c.estado === 'aire' && J.fase === 'turno' && armaDe(c).id === 'paraguas' && !c.paraguas && Entrada.pulsa('fuego') && quedan(c, 'paraguas') > 0) { gasta(c, 'paraguas'); ESP.paraguas(c); return; }
   if (c.estado === 'aire' && c.paraguas) { if (tieneBorracho('izq')) { c.vx = Math.max(-1.6, c.vx - 0.06); c.dir = -1; } if (tieneBorracho('der')) { c.vx = Math.min(1.6, c.vx + 0.06); c.dir = 1; } }
   if (c.estado !== 'suelo') return;
-  const bloqueado = c.disparos > 0 || J.fase === 'control' || !!c.atrapado;   // con el pie en la trampa no se puede andar ni saltar
+  // entre los dos tiros de la escopeta sí se puede andar y saltar. Con el pie en la trampa, no
+  const bloqueado = J.fase === 'control' || !!c.atrapado;
   // cargar y disparar
   if (J.fase === 'turno' && J.carga !== null) {
     J.carga = Math.min(1, J.carga + 1 / 60);
@@ -1176,7 +1178,7 @@ function controles(c) {
     case 'apunta': case 'deja': case 'directo': tras(c, dispara(c, arma, 1)); break;
     case 'objetivo':
       J.cursor = { x: c.x + c.dir * 160, y: c.y - 120, ang: 0 };
-      if (arma.id === 'avioneta') J.cursor.y = Terreno.sueloBajo(J.cursor.x, 0) - 10;
+      if (arma.id === 'avioneta') J.cursor.y = Terreno.sueloCielo(J.cursor.x) - 10;
       break;
     case 'usa':
       if (ESP[arma.id]) { gasta(c, arma.id); tras(c, ESP[arma.id](c)); break; }
@@ -1297,7 +1299,7 @@ const CITAS_CUCS = {
 };
 // Las citas salen de vez en cuando, no siempre: cada situación tiene varias posibles y se elige una al azar,
 // la misma no se repite en unos minutos y entre una y otra pasa un rato. Devuelve true si ha salido.
-const CITA_PROB = 0.5, CITA_HUECO = 20 * 60, CITA_REPITE = 4 * 60 * 60;
+const CITA_PROB = 0.5, CITA_MENOS = 0.5, CITA_HUECO = 20 * 60, CITA_REPITE = 4 * 60 * 60;
 // las que pueden sustituir a una frase normal del bocadillo, según lo que pase
 const CITAS_SITUACION = {
   turno: ['alcalde', 'malament', 'follon', 'conceto', 'hostias', 'pala', 'estoy-un-poquito-nerviosa', 'dame-tu-fuerza-pegaso', 'al-loro', 'no-estoy-preparado-senyor', 'ojo-ojo-ojo', 'estan-ustedes-jugando'],
@@ -1306,9 +1308,9 @@ const CITAS_SITUACION = {
   muere: ['divinamente', 'parsimonia', 'paco', 'tragame', 'ja-esta-no-cal-dir', 'tela-eh-tela'],
 };
 function muestraCita(ids, prioridad = 0, prob = CITA_PROB) {
-  if (!['partida', 'fin'].includes(J.pantalla) || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return false;
+  if (!J.frases || !['partida', 'fin'].includes(J.pantalla) || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return false;
   if (prob < 1 && (J.citaUltima ?? -1e9) > J.frames - CITA_HUECO) return false;   // hace poco que ha salido otra
-  if (Math.random() >= prob) return false;
+  if (Math.random() >= (prob < 1 ? prob * CITA_MENOS : prob)) return false;   // las que van a suertes, la mitad de veces
   const usadas = J.citaUsada || (J.citaUsada = {});
   const libres = [].concat(ids).filter(id => CITAS_CUCS[id] && (usadas[id] ?? -1e9) <= J.frames - CITA_REPITE);
   if (!libres.length) return false;
@@ -1818,7 +1820,7 @@ const ORDEN_MODOS = [0, MODO_A_HOSTIAS, MODO_SIMPLE, MODO_NORMAL, 1, 2, 3, 4, 5,
 const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'BOLA ATÓMICA Y UN ARMA A ELEGIR', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR Y BOLA ATÓMICA', 'POCAS ARMAS AL EMPEZAR · CAJAS SORPRESA', 'MÁS ARMAS · ESPECIALES EN LA RONDA 7', 'PUÑOS, PATADAS Y ARMAS DEL DRAC CADA 2 MIN'];
 const nombreEsc = i => i === ESCENARIOS.length ? 'AL AZAR' : ESCENARIOS[i].nombre;
 const equiposPartida = () => J.parejas ? 4 : J.mejorDeTres ? 2 : J.nEquipos;
-const FILA_JUGAR = 7;
+const FILA_JUGAR = 8;
 const limitesCfg = { nEquipos: [2, EQUIPOS.length], modo: [0, 1], modoJuego: [0, MODOS_JUEGO.length - 1], escenario: [0, ESCENARIOS.length] };
 function guardaConfig() {
   const cfg = { parejas: J.parejas, mejorDeTres: J.mejorDeTres };
@@ -2181,10 +2183,11 @@ function pasoConfig() {
       J.modoJuego = ORDEN_MODOS[(i + d + ORDEN_MODOS.length) % ORDEN_MODOS.length];
     }
     if (J.filaCfg === 3) J.escenario = (J.escenario + d + ESCENARIOS.length + 1) % (ESCENARIOS.length + 1);
-    if (J.filaCfg === 4) { J.gusano = !J.gusano; try { localStorage.setItem('cucs_gusano', J.gusano ? '1' : ''); } catch (e) {} }
+    if (J.filaCfg === 4) J.mejorDeTres = !J.mejorDeTres;
+    if (J.filaCfg === 5) { J.gusano = !J.gusano; try { localStorage.setItem('cucs_gusano', J.gusano ? '1' : ''); } catch (e) {} }
+    if (J.filaCfg === 6) Musica.alterna();
+    if (J.filaCfg === 7) { J.frases = !J.frases; try { localStorage.setItem('cucs_frases', J.frases ? 'si' : 'no'); } catch (e) {} }
   }
-  if (d && J.filaCfg === 5) J.mejorDeTres = !J.mejorDeTres;
-  if (d && J.filaCfg === 6) Musica.alterna();
   if (J.filaCfg === 3 && Entrada.pulsa('armas')) J.escenario = ESCENARIOS.length;
   if (d || Entrada.pulsa('armas')) guardaConfig();
   if (Entrada.pulsa('volver') && !Entrada.pulsa('aceptar')) { J.pantalla = 'titulo'; SONIDO.menu(); return; }
@@ -2210,11 +2213,13 @@ function repartir() {
 function dibujaConfig() {
   pintaFondoMenu(J.escenario < ESCENARIOS.length ? ESCENARIOS[J.escenario].id : 'penyarronya', 0.62);
   txt('NUEVA PARTIDA', PW / 2, PH * 0.07, { tam: 3, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
-  const filas = [['EQUIPOS', J.parejas ? 'POR PAREJAS · 2 CONTRA 2' : `${equiposPartida()} EQUIPOS`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['CUERPOS', J.gusano ? 'GUSANOS' : 'PERSONAS'], ['SERIE', J.mejorDeTres ? 'AL MEJOR DE TRES' : 'ABIERTA'], ['MÚSICA', Musica.activa ? 'SÍ' : 'NO'], ['', '¡A JUGAR!']];
+  const filas = [['EQUIPOS', J.parejas ? 'POR PAREJAS · 2 CONTRA 2' : `${equiposPartida()} EQUIPOS`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['SERIE', J.mejorDeTres ? 'AL MEJOR DE TRES' : 'ABIERTA'], ['CUERPOS', J.gusano ? 'GUSANOS' : 'PERSONAS'], ['MÚSICA', Musica.activa ? 'SÍ' : 'NO'], ['FRASES', J.frases ? 'SÍ' : 'NO'], ['', '¡A JUGAR!']];
   const ult = filas.length - 1;
   filas.forEach(([a, b], i) => {
-    const y = PH * 0.20 + i * PH * 0.084 + (i > 2 ? PH * 0.047 : 0), sel = J.filaCfg === i;
-    if (sel) { g.fillStyle = 'rgba(255,210,63,.15)'; g.fillRect(PW * 0.2, y - 6 * U, PW * 0.6, 26 * U); }
+    // la partida arriba, los ajustes (cuerpos, música, frases) en un bloque aparte y ¡A JUGAR! abajo
+    const y = PH * 0.17 + i * PH * 0.066 + (i > 2 ? PH * 0.045 : 0) + (i > 4 ? PH * 0.035 : 0) + (i === ult ? PH * 0.035 : 0), sel = J.filaCfg === i;
+    if (i === 5) { g.fillStyle = 'rgba(200,200,224,.25)'; g.fillRect(PW * 0.22, y - PH * 0.028, PW * 0.56, Math.max(1, U / 2)); }
+    if (sel) { g.fillStyle = 'rgba(255,210,63,.15)'; g.fillRect(PW * 0.2, y - 5 * U, PW * 0.6, (i === ult ? 26 : 18) * U); }
     if (a) txt(a, PW * 0.22, y, { tam: 1.2, col: sel ? '#ffffff' : '#9a9aba' });
     txt(i < ult ? `◀ ${b} ▶` : b, i < ult ? PW * 0.78 : PW / 2, y, { tam: i < ult ? 1.2 : 2.5, col: sel ? (i < ult ? '#ffe066' : DEGRADADO.fuego) : '#c8c8e0', alinea: i < ult ? 'der' : 'centro', sombra: i === ult });
     if (i === 3 && sel) txt({teclado:'TAB AL AZAR', mando:'X AL AZAR', tactil:'ARMAS AL AZAR'}[Entrada.control], PW * 0.19, y, { alinea: 'der', col: '#ffe066' });
