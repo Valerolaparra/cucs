@@ -597,12 +597,12 @@ function sitiosLibres(n, azar) {
 // Munición inicial para cada modo.
 const armaPermanente = id => id === 'boladrac' || id === 'pasar' || id === 'toalla';
 const ARMAS_A_HOSTIAS = new Set([
-  'punyo', 'patada', 'pasar', 'toalla', 'cuerda', 'extintor', 'alcantarilla', 'wallapop',
+  'punyo', 'patada', 'boladrac', 'pasar', 'toalla', 'cuerda', 'extintor', 'alcantarilla', 'wallapop',
   'muelle', 'paraguas', 'portales', 'pale', 'ladrillos', 'escalera', 'amplificador',
   'ultrasonido', 'taladro', 'martillo',
 ]);
 const DRAC_MINUTOS_A_HOSTIAS = {
-  kinton: 2, basto: 4, mosdelsol: 6, triangle: 8, kaito: 10, kamehame: 12, forca: 14, boladrac: 16,
+  kinton: 2, basto: 4, mosdelsol: 6, triangle: 8, kaito: 10, kamehame: 12, forca: 14,
 };
 function habilitadaAHostias(id) {
   return ARMAS_A_HOSTIAS.has(id) || J.dracDado?.has(id);
