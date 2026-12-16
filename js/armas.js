@@ -101,8 +101,15 @@ function explota(x, y, r, dano, op = {}) {
     if (d > alcance) continue;
     // la onda pierde fuerza deprisa con la distancia y en el borde ya no hace nada
     const f = caidaOnda(d, alcance);
-    const n = Math.min(op.tope ?? Infinity, Math.round(dano * f));
-    if (n > 0) daña(c, n);
+    const acumulado = op.dañoCompartido?.porCuc;
+    const previo = acumulado?.get(c) ?? 0;
+    const restante = op.dañoCompartido ? op.dañoCompartido.maximo - previo : Infinity;
+    const n = Math.min(op.tope ?? Infinity, restante, Math.round(dano * f));
+    if (n > 0) {
+      const vidaAntes = c.vida;
+      daña(c, n);
+      if (acumulado) acumulado.set(c, previo + vidaAntes - c.vida);
+    }
     const nx = (cx - x) / (d || 1), ny = (cy - y) / (d || 1);
     const fuerza = (op.empuje ?? 1) * empujeOnda(r) * f;
     if (f > 0.03) empuja(c, nx * fuerza, ny * fuerza - 3.2 * f);
