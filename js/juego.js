@@ -614,7 +614,11 @@ const DRAC_RONDA = { kinton: 15, basto: 15, mosdelsol: 15, triangle: 15, kaito: 
 // en el modo a tope el núvol y el bastó están desde el principio y las otras llegan más tarde
 const DRAC_RONDA_TOPE = { mosdelsol: 3, triangle: 3, kaito: 5, kamehame: 5 };
 const MEDIA_DESDE = 3;
-const AL_PRINCIPIO = new Set(['coet', 'trodebac', 'cuerda', 'patinete', 'martillo', 'extintor', 'portales']);   // aunque destrocen 3 o más, están desde el principio   // en el modo chetado, las normales que destrozan esto o más no están al principio del todo
+// En Chetado, estas armas están disponibles desde el inicio aunque superen el umbral de las básicas.
+const AL_PRINCIPIO = new Set([
+  'coet', 'trodebac', 'cuerda', 'patinete', 'martillo', 'extintor', 'portales',
+  'traca', 'masclet', 'dron', 'bombona', 'taladro',
+]);
 const esMedia = a => nivelDe(a) === 'normal' && (DESTRUCCION[a.id] ?? 0) >= MEDIA_DESDE && !AL_PRINCIPIO.has(a.id);
 // En el modo a tope las superdestructivas salen de una en una, una cada ronda, de menos a más bestia
 function etapasATope() {
