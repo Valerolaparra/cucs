@@ -34,6 +34,11 @@ const ARMA = Object.fromEntries(ARMAS.map(a => [a.id, a]));
 function particula(p) { J.part.push({ vx: 0, vy: 0, t: 0, vida: 40, r: 3, g: 0, ...p }); }
 function pasoParticulas() {
   for (const p of J.part) {
+    if (p.cara) {
+      const [x, y] = posicionSangreCara(p.cara);
+      p.x += x; p.y += y; p.cara = null;
+      continue;
+    }
     p.t++; p.vy += p.g; p.vx += (p.viento ? J.viento * 0.02 : 0); p.x += p.vx; p.y += p.vy;
     if (p.tipo === 'humo') { p.vx *= 0.97; p.vy *= 0.97; p.r += 0.25; }
     if (p.tipo === 'fuego') { p.vx *= 0.9; p.vy *= 0.9; p.r += 0.4; }
@@ -53,10 +58,18 @@ function dibujaParticulas() {
     else g.fillStyle = p.col || '#ffe070';
     if (p.tipo === 'sangre') {
       const velocidad = Math.hypot(p.vx, p.vy);
-      g.beginPath();
-      g.ellipse(x, y, Math.max(0.65, r * (1 + Math.min(1.25, velocidad / 5))),
-        Math.max(0.5, r * 0.72), Math.atan2(p.vy, p.vx), 0, Math.PI * 2);
-      g.fill();
+      const largo = r * (1 + Math.min(1.1, velocidad / 5));
+      g.save(); g.translate(x, y); g.rotate(Math.atan2(p.vy, p.vx));
+      // El extremo que avanza es redondo, con una cola fina detrás.
+      g.beginPath(); g.moveTo(-largo, 0);
+      g.quadraticCurveTo(r * 0.35, -r, largo * 0.55, -r * 0.43);
+      g.quadraticCurveTo(largo * 1.15, 0, largo * 0.55, r * 0.43);
+      g.quadraticCurveTo(r * 0.1, r, -largo, 0); g.fill();
+      if (r >= 1.8) {
+        g.fillStyle = '#e76862';
+        g.beginPath(); g.ellipse(largo * 0.45, -r * 0.28, r * 0.27, r * 0.13, 0, 0, Math.PI * 2); g.fill();
+      }
+      g.restore();
     } else if (p.tipo === 'tierra' || p.tipo === 'corcho') g.fillRect(x - r, y - r, r * 2, r * 2);
     else if (p.tipo === 'corazon') corazon(x, y, r, p.col);
     else { g.beginPath(); g.arc(x, y, Math.max(0.8, r), 0, Math.PI * 2); g.fill(); }
@@ -268,8 +281,7 @@ function pasoGolpe(c) {
   if (t === GOLPE_TIEMPOS[0]) {
     const punyo = G0.tipo === 'punyo', alc = punyo ? 34 : 40;
     const ix = c.x + c.dir * (punyo ? 26 : 30), iy = c.y - (punyo ? 46 : 30);
-    RepeticionCercana.impacto(G0.tipo, ix, iy);
-    let alguno = false;
+    let alguno = false, caraGolpeada = null;
     for (const o of J.cucs) {
       if (o === c || o.estado === 'muerto' || o.estado === 'ahogado') continue;
       const ddx = (o.x - c.x) * c.dir;
@@ -278,27 +290,30 @@ function pasoGolpe(c) {
         o.dir = -c.dir;                                   // se gira hacia quien le pega y encaja el golpe
         const vidaAntes = o.vida;
         daña(o, GOLPE_DAÑO);   // los dos quitan lo mismo: cambia hacia dónde lo mandan
-        if (o.vida < vidaAntes) {
-          o.ojoMorado = true;
-          const [xCara, yCara] = posicionSangreCara(o);
-          for (let i = 0; i < 12; i++) {
-            particula({
-              tipo: 'sangre', x: xCara + rnd(-2, 2), y: yCara + rnd(-2, 2),
-              vx: c.dir * (i < 9 ? rnd(1.1, 5.2) : rnd(-1.7, 0.8)),
-              vy: rnd(-3.1, 1), g: 0.24,
-              r: i < 9 ? rnd(0.9, 2.5) : rnd(0.55, 1.15),
-              vida: rnd(18, 30), col: pick(['#b31929', '#8d1120', '#631019', '#d82b38']),
-            });
-          }
-        }
         if (punyo) empuja(o, c.dir * 3.5, -10.5, 11.1);   // el puñetazo lo manda por los aires en parábola
         else { empuja(o, c.dir * 7, 0); o.vy = 0; o.recto = PATADA_RECTO; o.giro *= 0.3; }   // la patada lo lanza recto, sin caer, y luego cae
         o.accion = { pose: 'golpe0', t: 16 }; o.rot = 0; o.giro *= 0.5;
-        for (let i = 0; i < 14; i++) { const a = rnd(0, 6.28), v = rnd(2, 5); particula({ tipo: 'chispa', x: ix, y: iy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rnd(1.2, 2.2), vida: rnd(10, 20), col: pick(['#ffffff', '#fff6c2', '#ffd23f']) }); }
-        J.destellos.push({ x: ix, y: iy, r: 18, t: 0 });
+        if (o.vida < vidaAntes) {
+          o.ojoMorado = true;
+          o.sangreCaraHasta = J.t + 155;
+          caraGolpeada ??= o;
+          for (let i = 0; i < 13; i++) {
+            const principal = i < 8, angulo = rnd(-0.88, 0.21), v = principal ? rnd(1.7, 5.2) : rnd(0.55, 2.4);
+            particula({
+              tipo: 'sangre', cara: o, x: rnd(-1.3, 1.3), y: rnd(-1, 1),
+              vx: c.dir * v * Math.cos(angulo) + o.vx * 0.25, vy: v * Math.sin(angulo) + o.vy * 0.17,
+              g: 0.28, r: principal ? rnd(1.45, 2.9) : rnd(0.6, 1.2),
+              vida: rnd(20, 33), col: pick(['#a51825', '#801320', '#671018', '#c02731']),
+            });
+          }
+        }
+        for (let i = 0; i < (o.vida < vidaAntes ? 3 : 14); i++) { const a = rnd(0, 6.28), v = rnd(2, 5); particula({ tipo: 'chispa', x: ix, y: iy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rnd(1.2, 2.2), vida: rnd(10, 20), col: pick(['#ffffff', '#fff6c2', '#ffd23f']) }); }
+        J.destellos.push({ x: ix, y: iy, r: o.vida < vidaAntes ? 7 : 18, t: 0 });
         rotulo(punyo ? pick(['¡ZASCA!', '¡PAM!', '¡TOMA!']) : pick(['¡FUERA!', '¡A VOLAR!', '¡PATADÓN!']), o.x, o.y - 80, { tam: 2, grad: DEGRADADO.oro, vida: 50 });
       }
     }
+    const centro = caraGolpeada ? posicionSangreCara(caraGolpeada) : [ix, iy];
+    RepeticionCercana.impacto(G0.tipo, ...centro);
     if (typeof golpeaObjetos === 'function' && golpeaObjetos(c.x + c.dir * alc * 0.6, c.y - 20, alc * 0.7)) alguno = true;
     if (alguno) { SONIDO.fuerte(); J.temblor = 7; J.parada = 7; }
   }

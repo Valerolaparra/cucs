@@ -279,12 +279,15 @@ function datosHeridas(c) {
   const H = typeof HERIDAS_DATOS !== 'undefined' && HERIDAS_DATOS[c.id], im = H && imagenHeridas(c.id);
   return H && im.complete && im.naturalWidth ? [H, im] : [null, null];
 }
+function puntoSangreCara(d, h) {
+  return h?.b ? [h.b[0] - OX, h.b[1] - OY] : [d.cabeza[0] - OX, d.cabeza[1] + 14 - OY];
+}
 // Usa los puntos de la cara de la misma pose que se está dibujando.
 function posicionSangreCara(c) {
   const d = SPR.personajes[c.id], pose = poseDe(c);
   const h = d.heridas?.[pose] || d.heridas?.quieto0;
-  let x = h?.b && h?.o1 ? (h.b[0] * 2 + h.o1[0]) / 3 - OX : d.cabeza[0] - OX;
-  let y = h?.b && h?.o1 ? (h.b[1] * 2 + h.o1[1]) / 3 - OY : d.cabeza[1] + 14 - OY;
+  const [bocaX, bocaY] = puntoSangreCara(d, h);
+  let x = bocaX, y = bocaY;
   if (J.gusano) {
     const cabeza = cabezaGusano(c, d, pose);
     x = cabeza.x + (x - cabeza.cx) * cabeza.k;
@@ -323,6 +326,18 @@ function dibujaHeridas(c, d, pose) {
   }
   const h = d.heridas && d.heridas[pose];
   if (c.ojoMorado && !(n && t?.c && H.calcas['cab' + n])) dibujaOjoMorado(h || d.heridas?.quieto0);
+  if (c.sangreCaraHasta > J.t && h?.r) {
+    const [x, y] = puntoSangreCara(d, h);
+    const r = h.r;
+    g.save();
+    g.globalAlpha *= Math.min(1, (c.sangreCaraHasta - J.t) / 40);
+    g.strokeStyle = '#781823'; g.lineWidth = Math.max(1.7, r * 0.15); g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x + r * 0.12, y);
+    g.quadraticCurveTo(x + r * 0.23, y + r * 0.15, x + r * 0.09, y + r * 0.34); g.stroke();
+    g.fillStyle = '#a93135';
+    g.beginPath(); g.ellipse(x + r * 0.1, y + r * 0.31, r * 0.065, r * 0.1, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
   // el moco pegado en la cara
   if (h && h.r && c.mocoCara) {
     const r = h.r, b = h.b, o = h.o1, x = (b[0] + o[0]) / 2 - OX, y = (b[1] + o[1]) / 2 - OY;
