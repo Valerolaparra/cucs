@@ -783,7 +783,7 @@ Object.assign(OBJETOS, {
     paso(o) {
       o.t++;
       if (o.revienta) {
-        if (o.clase === 'armas') explota(o.x, o.y, 34, 28, { texto: '¡BUM!' });
+        if (o.clase === 'armas' && J.modoJuego !== MODO_A_HOSTIAS) explota(o.x, o.y, 34, 28, { texto: '¡BUM!' });
         else { rotulo('¡NOOO!', o.x, o.y - 30, { col: '#ff7a7a', vida: 40 }); for (let i = 0; i < 12; i++) particula({ tipo: 'tierra', x: o.x, y: o.y, vx: rnd(-3, 3), vy: rnd(-4, -1), g: G, r: 2, col: pick(['#a0602a', '#c8803a']), vida: 50 }); }
         o.muerto = true; return;
       }

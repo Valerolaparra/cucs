@@ -597,7 +597,7 @@ function sitiosLibres(n, azar) {
 // Munición inicial para cada modo.
 const armaPermanente = id => id === 'boladrac' || id === 'pasar' || id === 'toalla';
 const ARMAS_A_HOSTIAS = new Set([
-  'punyo', 'patada', 'boladrac', 'pasar', 'toalla', 'cuerda', 'extintor', 'alcantarilla', 'wallapop',
+  'punyo', 'patada', 'pasar', 'toalla', 'cuerda', 'extintor', 'alcantarilla', 'wallapop',
   'muelle', 'paraguas', 'portales', 'pale', 'ladrillos', 'escalera', 'amplificador',
   'ultrasonido', 'taladro', 'martillo',
 ]);
@@ -761,7 +761,7 @@ function colocaCucs(sitios) {
   function coloca(c, {x, y}) {
     Object.assign(c, { x, y: y - 24, dir: x < MW / 2 ? 1 : -1, vx: 0, vy: 0, estado: 'aire', cima: y - 24 });
   }
-  J.obj = sitios.slice(J.cucs.length).map(({x,y}) =>
+  J.obj = J.modoJuego === MODO_A_HOSTIAS ? [] : sitios.slice(J.cucs.length).map(({x,y}) =>
     ({ tipo: 'mierda', x, y: y - 4, vx: 0, vy: 0, r: 4, fisica: true, t: 61, mecha: 0 }));
 }
 function otroMapa() {
@@ -988,7 +988,7 @@ function pasoPartida() {
       if (J.faseT === 45) {
         const m = J.muriendo;
         m.estado = 'muerto';
-        explota(m.x, m.y - 20, 26, 12, { texto: pick(['¡ADIÓS!', '¡HASTA LUEGO!', '¡AGUR!', '¡ME VOY!']) });
+        if (J.modoJuego !== MODO_A_HOSTIAS) explota(m.x, m.y - 20, 26, 12, { texto: pick(['¡ADIÓS!', '¡HASTA LUEGO!', '¡AGUR!', '¡ME VOY!']) });
         habla(m, pick(FRASES.muere), true);
         J.obj.push({ tipo: 'lapida', id: m.id, x: m.x, y: m.y - 20, vx: 0, vy: -2, r: 8, fisica: true, activo: true });
         SONIDO.ko();
