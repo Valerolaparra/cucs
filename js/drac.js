@@ -455,7 +455,8 @@ function dibujaDrac(a, t) {
 
 // la lista para elegir: todas las armas que existen (menos pasar, rendirse y las prohibidas en la familiar)
 function armasDeseo() {
-  return ARMAS.filter(a => a.id !== 'pasar' && a.id !== 'toalla' && !(typeof OCULTAS !== 'undefined' && OCULTAS.has(a.id)));
+  return ARMAS.filter(a => a.id !== 'pasar' && a.id !== 'toalla' &&
+    (J.modoJuego !== MODO_A_HOSTIAS || habilitadaAHostias(a.id)) && !(typeof OCULTAS !== 'undefined' && OCULTAS.has(a.id)));
 }
 function dibujaDeseo(d) {
   if (d.t < 140 || d.fin > 60) return;

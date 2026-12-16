@@ -18,7 +18,7 @@ const DISPONIBLES = PERSONAJES.filter(p => SPR.personajes[p.id]);
 const CUCS_POR_EQUIPO = 4, VIDA_INICIAL = 100;
 const TIEMPO_TURNO = 45 * 60, TIEMPO_RETIRADA = 5 * 60;
 
-const MODO_SIMPLE = 7, MODO_NORMAL = 8;
+const MODO_SIMPLE = 7, MODO_NORMAL = 8, MODO_A_HOSTIAS = 9;
 
 const J = {
   pantalla: 'titulo', frames: 0, t: 0,
@@ -596,6 +596,18 @@ function sitiosLibres(n, azar) {
 }
 // Munición inicial para cada modo.
 const armaPermanente = id => id === 'boladrac' || id === 'pasar' || id === 'toalla';
+const ARMAS_A_HOSTIAS = new Set([
+  'punyo', 'patada', 'pasar', 'toalla', 'cuerda', 'extintor', 'alcantarilla', 'wallapop',
+  'muelle', 'paraguas', 'portales', 'pale', 'ladrillos', 'escalera', 'amplificador',
+  'ultrasonido', 'taladro', 'martillo',
+]);
+const DRAC_MINUTOS_A_HOSTIAS = {
+  kinton: 2, basto: 4, mosdelsol: 6, triangle: 8, kaito: 10, kamehame: 12, forca: 14, boladrac: 16,
+};
+function habilitadaAHostias(id) {
+  return ARMAS_A_HOSTIAS.has(id) || J.dracDado?.has(id);
+}
+const armaBase = () => J.modoJuego === MODO_A_HOSTIAS ? 'punyo' : 'coet';
 const BASICAS_PROGRESIVO = ['coet', 'trodebac', 'escopeta', 'punyo', 'patada'];
 const ARMAS_SIMPLE = new Set(['coet', 'trodebac', 'escopeta', 'punyo', 'patada', 'traca', 'masclet', 'cuerda', 'extintor', 'pale']);
 const ARMAS_NORMAL = new Set([
@@ -603,6 +615,7 @@ const ARMAS_NORMAL = new Set([
 ]);
 function municionInicial(a) {
   const m = J.modoJuego ?? 1;
+  if (m === MODO_A_HOSTIAS) return ARMAS_A_HOSTIAS.has(a.id) ? a.municion : 0;
   if (armaPermanente(a.id)) return Infinity;
   if (m === MODO_SIMPLE) return ARMAS_SIMPLE.has(a.id) ? a.municion : 0;
   if (m === MODO_NORMAL) return ARMAS_NORMAL.has(a.id) ? a.municion : 0;
@@ -671,11 +684,13 @@ function repartoRandomTotal(eq) {
   aviso('ARMAS DE ESTE TURNO: ' + sel.map(a => a.nombre).join(' · ') + (J.especialesListos ? ' · ¡Y TU ESPECIAL!' : ''));
 }
 function etapasDrac() {
-  const m = J.modoJuego ?? 1, tabla = m === 1 ? DRAC_RONDA : m === 2 ? DRAC_RONDA_TOPE : null;
+  const m = J.modoJuego ?? 1, aHostias = m === MODO_A_HOSTIAS;
+  const tabla = aHostias ? DRAC_MINUTOS_A_HOSTIAS : m === 1 ? DRAC_RONDA : m === 2 ? DRAC_RONDA_TOPE : null;
   if (!tabla || !J.equipos.length) return;
-  const ronda = Math.floor(J.turnos / J.equipos.length);
-  if (J.dracPartida !== J.inicioPartida) { J.dracPartida = J.inicioPartida; J.dracDado = new Set(); }
-  const llegan = Object.keys(tabla).filter(id => ARMA[id] && !J.dracDado.has(id) && ronda >= tabla[id]);
+  const progreso = aHostias
+    ? (J.t - J.inicioPartida) / 3600 * (PARAMS.has('reloj') ? +PARAMS.get('reloj') : 1)
+    : Math.floor(J.turnos / J.equipos.length);
+  const llegan = Object.keys(tabla).filter(id => ARMA[id] && !J.dracDado.has(id) && progreso >= tabla[id]);
   for (const id of llegan) { J.dracDado.add(id); const a = ARMA[id]; for (const e of J.equipos) e.municion[id] = Math.max(e.municion[id] || 0, a.municion > 0 ? a.municion : 1); J.nueva = { id, t: 150 }; }
   if (llegan.length) { aviso(`¡BOLA DE DRAC: ${llegan.map(id => ARMA[id].nombre).join(' Y ')}!`); titulo('¡BOLA DE DRAC!', '#ff9f1c', 4, 90); }
 }
@@ -765,9 +780,9 @@ function empiezaPartida(equipos, revancha = false) {
   Object.assign(J, { jugada: null, confirmar: false, parada: 0, temblor: 0, aviso: null,
     titulo: null, foco: null, manchas: null, azul: null, alarma: 0, perreo: 0, muriendo: null, manual: 0 });
   Video.reinicia();
-  J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, bando: J.enParejas ? i % 2 : i, cucs: [], sig: 0, arma: 'coet',
+  J.equipos = equipos.map((lista, i) => ({ ...EQUIPOS[i], n: i, bando: J.enParejas ? i % 2 : i, cucs: [], sig: 0, arma: armaBase(),
     municion: Object.fromEntries(ARMAS.map(a => [a.id, municionInicial(a)])) }));
-  J.armaUnica = null; J.menuUnicaAbierto = false; J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.inicioPartida = J.t; J.especialesListos = J.modoJuego >= 2 && J.modoJuego <= 6;
+  J.armaUnica = null; J.menuUnicaAbierto = false; J.desbloqueo = ordenDesbloqueo(); J.etapa = 0; J.superSig = 0; J.inicioPartida = J.t; J.dracDado = new Set(); J.especialesListos = J.modoJuego >= 2 && J.modoJuego <= 6;
   J.cucs = [];
   J.equipos.forEach((eq, i) => equipos[i].forEach(p => { const c = nuevoCuc(p, eq); eq.cucs.push(c); J.cucs.push(c); hoja(p.id); }));
   const esc = generaMapa();
@@ -817,6 +832,7 @@ function empiezaTurno() {
   J.cucs.forEach(reposa);
   J.diana = null;
   if ((J.modoJuego ?? 1) === 0 && J.turnos > 0) desbloquea();
+  if (J.modoJuego === MODO_A_HOSTIAS && J.turnos === 0) J.inicioPartida = J.t;
   etapasArmas(); etapasATope(); etapasDrac();
   const vivos = bandosVivos();
   if (vivos.length <= 1) {
@@ -856,7 +872,7 @@ function empiezaTurno() {
   J.cucs.forEach(o => { o.dañoTurno = 0; o.disparos = 0; });
   Object.assign(J, { fase: 'inicio', faseT: 0, reloj: TIEMPO_TURNO, carga: null, cursor: null, menuArmas: false, mechaSel: null, acabaTurno: false, palesTurno: 0, extintorUsado: false, manual: 0 });
   J.viento = Math.round(rnd(-10, 10)) / 10;
-  if (quedan(c, eq.arma) <= 0) eq.arma = 'coet';
+  if (quedan(c, eq.arma) <= 0) eq.arma = armaBase();
   SONIDO.ok();
 }
 function acaba(eq) {
@@ -1612,9 +1628,9 @@ function dibujaMechaSel(eq) {
 //  Menús: título, configuración, elegir equipos, al azar y final
 // ---------------------------------------------------------------------
 const OPC_MODO = ['AL AZAR', 'ELIGIENDO POR TURNOS'];
-const MODOS_JUEGO = ['PROGRESIVO', 'CHETADO', 'A TOPE', 'ARMAGEDÓN', 'UNA SOLA ARMA', 'RANDOM', 'RANDOM TOTAL', 'SIMPLE', 'NORMAL'];
-const ORDEN_MODOS = [0, MODO_SIMPLE, MODO_NORMAL, 1, 2, 3, 4, 5, 6];
-const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'BOLA ATÓMICA Y UN ARMA A ELEGIR', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR Y BOLA ATÓMICA', 'POCAS ARMAS AL EMPEZAR · CAJAS SORPRESA', 'MÁS ARMAS · ESPECIALES EN LA RONDA 7'];
+const MODOS_JUEGO = ['PROGRESIVO', 'CHETADO', 'A TOPE', 'ARMAGEDÓN', 'UNA SOLA ARMA', 'RANDOM', 'RANDOM TOTAL', 'SIMPLE', 'NORMAL', 'A HOSTIAS'];
+const ORDEN_MODOS = [0, MODO_A_HOSTIAS, MODO_SIMPLE, MODO_NORMAL, 1, 2, 3, 4, 5, 6];
+const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'BOLA ATÓMICA Y UN ARMA A ELEGIR', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR Y BOLA ATÓMICA', 'POCAS ARMAS AL EMPEZAR · CAJAS SORPRESA', 'MÁS ARMAS · ESPECIALES EN LA RONDA 7', 'PUÑOS, PATADAS Y ARMAS DEL DRAC CADA 2 MIN'];
 const nombreEsc = i => i === ESCENARIOS.length ? 'AL AZAR' : ESCENARIOS[i].nombre;
 const equiposPartida = () => J.parejas ? 4 : J.mejorDeTres ? 2 : J.nEquipos;
 const FILA_JUGAR = 7;

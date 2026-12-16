@@ -35,6 +35,7 @@ ICONO_DE.cerveza = 'cerveza';
 
 // Munición: la especial propia vale una vez por partida; las de las cajas son del equipo
 function quedan(c, id) {
+  if (J.modoJuego === MODO_A_HOSTIAS && !habilitadaAHostias(id)) return 0;
   if (armaPermanente(id)) return Infinity;
   if (J.armaUnica) return id === J.armaUnica ? Infinity : ((c.eq.cajas || {})[id] || 0);   // modo una sola arma: esa y las de las cajas
   const a = ARMA[id], m = c.eq.municion[id] || 0;
@@ -826,7 +827,10 @@ function recogeCaja(c, o) {
     const basicas = ['traca', 'masclet', 'avioneta', 'mierda', 'carro', 'alcantarilla', 'extintor', 'pale', 'martillo',
       'mascleta', 'castillo', 'crema', 'apisonadora', 'bombona', 'taladro', 'escalera', 'paraguas', 'patinete', 'wallapop', 'ladrillos', 'dron', 'muelle',
       'cuquis', 'ratolines', 'splinter', 'borracho', 'mosquitos', 'avispero', 'planta', 'trampa', 'kinton', 'perforadora', 'amunt'];
-    const r = Math.random(), id = J.armaUnica ? armaCajaUnica() : r < 0.1 ? pick(['caloret', 'dana', 'ximobayo', 'nitdelfoc', 'petardobomba', 'ovni', 'forca', 'dragon', 'corda', 'cupido']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
+    const r = Math.random();
+    const id = J.modoJuego === MODO_A_HOSTIAS
+      ? pick(ARMAS.filter(a => habilitadaAHostias(a.id) && !armaPermanente(a.id) && a.municion !== Infinity)).id
+      : J.armaUnica ? armaCajaUnica() : r < 0.1 ? pick(['caloret', 'dana', 'ximobayo', 'nitdelfoc', 'petardobomba', 'ovni', 'forca', 'dragon', 'corda', 'cupido']) : r < 0.5 ? pick(ESPECIALES).id : pick(basicas);
     if (J.armaUnica) (c.eq.cajas = c.eq.cajas || {})[id] = (c.eq.cajas[id] || 0) + 1;
     else c.eq.municion[id] = (c.eq.municion[id] || 0) + 1;
     rotulo(ARMA[id].nombre, c.x, c.y - ALTO_CUC - 24, { col: ARMA[id].especial ? '#ffd23f' : '#ffffff', tam: 1.5, vida: 90 });
