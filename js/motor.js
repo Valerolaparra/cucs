@@ -153,6 +153,7 @@ const Tactil = (() => {
     const css = document.createElement('style');
     css.textContent = `
       #tactil { position: fixed; inset: 0; pointer-events: none; z-index: 5; font-family: monospace; user-select: none; -webkit-user-select: none; }
+      #juego.portada-cucs ~ #tactil :is(#cruceta, #botones) { display: none; }
       #tactil * { touch-action: none; -webkit-tap-highlight-color: transparent; }
       #cruceta { position: absolute; left: 3vw; bottom: 5vh; width: 36vh; height: 36vh; max-width: 200px; max-height: 200px; }
       #tactil #cruceta button { width: 34%; height: 34%; border-radius: 22%; background: rgba(255,255,255,.2); font: bold 26px sans-serif; }

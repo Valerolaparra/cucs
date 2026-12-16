@@ -1754,27 +1754,129 @@ function pintaFondoMenu(id, osc = 0.55) {
 }
 const PULSA = () => ({ teclado: 'PULSA ESPACIO', mando: 'PULSA A', tactil: 'TOCA DISPARA' })[Entrada.control];
 
-let portada = null;
+const LETRAS_GUSANO = [
+  { color: ['#ffbd56', '#f37c40', '#903c31'], puntos: [[38,45],[28,49],[15,45],[9,34],[10,21],[18,12],[30,11],[39,17]] },
+  { color: ['#c5ed76', '#75ac48', '#3d662e'], puntos: [[10,12],[10,27],[11,41],[21,49],[33,46],[39,34],[39,14]] },
+  { color: ['#ffd477', '#ed9654', '#994d31'], puntos: [[38,45],[28,49],[15,45],[9,35],[10,22],[18,12],[31,11],[39,17]] },
+  { color: ['#ffb3bb', '#ed657f', '#923452'], puntos: [[10,46],[21,51],[34,47],[39,39],[35,33],[17,28],[10,21],[15,13],[27,10],[39,15]] },
+];
+
+function letraGusano({ color: [luz, cuerpo, sombra], puntos }) {
+  const lienzo = document.createElement('canvas');
+  lienzo.width = 52; lienzo.height = 65;
+  const ctx = lienzo.getContext('2d');
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const [cola, ...tramo] = puntos;
+  const cabeza = tramo[tramo.length - 1];
+  function curva(ancho, color, dy) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = ancho;
+    ctx.beginPath();
+    ctx.moveTo(cola[0], cola[1] + dy);
+    for (let i = 0; i < tramo.length - 1; i++) {
+      const [x, y] = tramo[i], [nx, ny] = tramo[i + 1];
+      ctx.quadraticCurveTo(x, y + dy, (x + nx) / 2, (y + ny) / 2 + dy);
+    }
+    ctx.lineTo(cabeza[0], cabeza[1] + dy);
+    ctx.stroke();
+  }
+  curva(16, '#100f19', 3);
+  curva(15, '#292034', 0);
+  curva(12, sombra, 0);
+  curva(9, cuerpo, -1.3);
+  curva(3, luz, -3.4);
+  // Pequeños anillos en el lomo. La cara ocupa la punta de cada letra.
+  ctx.strokeStyle = sombra;
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < tramo.length - 1; i++) {
+    const [x, y] = tramo[i], [nx, ny] = tramo[i + 1];
+    const mx = (x + nx) / 2, my = (y + ny) / 2, d = Math.hypot(nx - x, ny - y);
+    const dx = (ny - y) / d * 4, dy = (x - nx) / d * 4;
+    ctx.beginPath(); ctx.moveTo(mx - dx, my - dy); ctx.lineTo(mx + dx, my + dy); ctx.stroke();
+  }
+  const [x, y] = cabeza;
+  ctx.fillStyle = '#292034'; ctx.beginPath(); ctx.arc(x, y, 9.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = cuerpo; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff6db';
+  ctx.fillRect(x - 4, y - 5, 4, 6); ctx.fillRect(x + 1, y - 5, 4, 6);
+  ctx.fillStyle = '#211829';
+  ctx.fillRect(x - 2, y - 4, 2, 4); ctx.fillRect(x + 3, y - 4, 2, 4);
+  ctx.fillRect(x + 1, y + 3, 3, 1);
+  return lienzo;
+}
+
+let portada = null, logoPortada = null;
+const escalaPortada = () => Math.min(PW / 480, PH / 270);
+function botonPortada() {
+  const s = escalaPortada();
+  return { x: PW / 2 - 62 * s, y: PH * 0.65, w: 124 * s, h: 26 * s };
+}
+function abreConfig() {
+  J.pantalla = 'config'; J.filaCfg = 0; SONIDO.ok();
+}
+cv.addEventListener('pointerup', e => {
+  if (J.pantalla !== 'titulo' || e.button !== 0 || !e.isPrimary) return;
+  const rect = cv.getBoundingClientRect(), b = botonPortada();
+  const x = (e.clientX - rect.left) / rect.width * PW, y = (e.clientY - rect.top) / rect.height * PH;
+  if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) abreConfig();
+});
 function pasoTitulo() {
-  if (Entrada.pulsa('aceptar')) { J.pantalla = 'config'; J.filaCfg = 0; SONIDO.ok(); }
+  if (Entrada.pulsa('aceptar')) abreConfig();
 }
 function dibujaTitulo() {
-  pintaFondoMenu('localito', 0.5);
-  if (!portada || J.frames % 360 === 0) portada = baraja(DISPONIBLES).slice(0, 8);
-  // cuatro contra cuatro, en gusano (con la cabeza de cada uno), los de la izquierda mirando a los de la derecha
-  const z = PH / 520 * 0.62;
+  pintaFondoMenu('localito', 0.23);
+  const fondo = g.createLinearGradient(0, 0, 0, PH);
+  fondo.addColorStop(0, 'rgba(27,20,45,.85)');
+  fondo.addColorStop(0.55, 'rgba(67,36,48,.58)');
+  fondo.addColorStop(1, '#161e21');
+  g.fillStyle = fondo; g.fillRect(0, 0, PW, PH);
+
+  const s = escalaPortada();
+  const relieve = [0, -7, -6, -2, 3, 7, 9, 9, 7, 3, -2, -6, -7, 0];
+  const suelo = x => PH * 0.92 + relieve[Math.min(relieve.length - 1, Math.floor(x / PW * relieve.length))] * s;
+  for (let i = 0; i < relieve.length; i++) {
+    const x = PW * i / relieve.length, w = Math.ceil(PW / relieve.length), y = suelo(x + w * 0.25);
+    g.fillStyle = '#392b31'; g.fillRect(Math.floor(x), y, w + 1, PH - y);
+    g.fillStyle = '#70914d'; g.fillRect(Math.floor(x), y, w + 1, 4 * s);
+    g.fillStyle = '#43513a'; g.fillRect(Math.floor(x), y + 4 * s, w + 1, 3 * s);
+  }
+
+  if (!portada) portada = baraja(DISPONIBLES).slice(0, 6);
   portada.forEach((p, i) => {
     const img = hoja(p.id), d = SPR.personajes[p.id];
     if (!img.complete || !img.naturalWidth) return;
-    const lado = i < 4 ? 0 : 1, k = i % 4, dir = lado ? -1 : 1;
-    const x = PW * (lado ? 0.94 - k * 0.09 : 0.06 + k * 0.09), y = PH * (0.95 - (k % 2) * 0.035);
+    const izquierda = i < 3, dir = izquierda ? 1 : -1;
+    const x = PW / 2 + (54 + (i % 3) * 45) * s * -dir;
+    const z = s * (0.27 + (i % 3) * 0.035);
     const c = { id: p.id, estado: 'suelo', vx: 0, vida: 100, angulo: 0, andando: false };
-    g.save(); g.translate(x, y); g.scale(dir * z, z); g.imageSmoothingEnabled = true;
-    dibujaGusano(c, img, d, 'quieto' + (Math.floor(J.frames / 9 + i * 2) % 6)); g.restore();
+    g.save();
+    g.translate(x, suelo(x) + Math.sin(J.frames / 16 + i) * 1.5 * s);
+    g.scale(dir * z, z);
+    g.imageSmoothingEnabled = false;
+    dibujaGusano(c, img, d, 'quieto' + (Math.floor(J.frames / 11 + i * 2) % 6));
+    g.restore();
   });
-  txt('CUCS', PW / 2, PH * 0.1, { tam: 7, col: DEGRADADO.fuego, alinea: 'centro', sombra: true });
-  txt('LA GUERRA DEL LOCALITO', PW / 2, PH * 0.1 + 82 * U, { tam: 2, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
-  if (J.frames % 60 < 42) txt(PULSA(), PW / 2, PH * 0.1 + 118 * U, { tam: 1.5, col: '#ffe066', alinea: 'centro', sombra: true });
+
+  if (!logoPortada) logoPortada = LETRAS_GUSANO.map(letraGusano);
+  const zoom = 1.53 * s, avance = 53 * zoom, ancho = logoPortada.length * avance;
+  g.imageSmoothingEnabled = false;
+  logoPortada.forEach((letra, i) => {
+    const y = PH * 0.145 + Math.round(Math.sin(J.frames / 30 + i * 0.83) * 2) * s;
+    g.drawImage(letra, Math.round((PW - ancho) / 2 + i * avance), Math.round(y), letra.width * zoom, letra.height * zoom);
+  });
+  const tam = s / U;
+  txt('LA GUERRA DEL LOCALITO', PW / 2, PH * 0.553, { tam: 1.3 * tam, col: '#fff2cd', alinea: 'centro', sombra: true });
+
+  const b = botonPortada();
+  g.fillStyle = '#251921'; g.fillRect(b.x - 2 * s, b.y - 2 * s, b.w + 4 * s, b.h + 7 * s);
+  g.fillStyle = '#ffd36e'; g.fillRect(b.x, b.y, b.w, b.h);
+  g.fillStyle = '#ffe4a0'; g.fillRect(b.x, b.y, b.w, 2 * s);
+  g.fillStyle = '#cf8740'; g.fillRect(b.x, b.y + b.h - 3 * s, b.w, 3 * s);
+  txt('JUGAR', PW / 2, b.y + 6 * s, { tam: 2 * tam, col: '#291d28', borde: null, alinea: 'centro' });
+  if (Entrada.control !== 'tactil') {
+    txt(PULSA(), PW / 2, b.y + b.h + 10 * s, { tam, col: '#f5dcad', alinea: 'centro', sombra: true });
+  }
 }
 
 function pasoConfig() {
@@ -1959,6 +2061,7 @@ function paso() {
   teclasToque.clear();
 }
 function dibuja() {
+  cv.classList.toggle('portada-cucs', J.pantalla === 'titulo');
   g.imageSmoothingEnabled = false;
   switch (J.pantalla) {
     case 'titulo': dibujaTitulo(); break;
