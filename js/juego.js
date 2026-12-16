@@ -1198,7 +1198,6 @@ const CITAS_CUCS = {
   cagat: "Ara m’he cagat!",
   calli: "Calli!",
   enganyifa: "És una enganyifa dels de dalt.",
-  magdalenes: "Jo porto magdalenes.",
   pala: "A pic i pala tots!",
   dispensi: "Dispensi!",
   malament: "De moment tot va malament.",

@@ -824,7 +824,6 @@ function recogeCaja(c, o) {
     c.vida = Math.min(150, c.vida + 30); c.veneno = null;
     rotulo('+30', c.x, c.y - ALTO_CUC - 14, { col: '#7aff8a', tam: 2, vida: 80 });
     aviso(`${c.p.nombre} SE CURA`);
-    muestraCita('magdalenes', 2);
   } else {
     const basicas = ['traca', 'masclet', 'avioneta', 'mierda', 'carro', 'alcantarilla', 'extintor', 'pale', 'martillo',
       'mascleta', 'castillo', 'crema', 'apisonadora', 'bombona', 'taladro', 'escalera', 'paraguas', 'patinete', 'wallapop', 'ladrillos', 'dron', 'muelle',
