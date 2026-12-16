@@ -461,7 +461,7 @@ function fisicaCuc(c) {
     c.estado = 'ahogado'; c.vida = 0; c.vx = c.vy = 0; chapuzon(c.x, 30);
     rotulo('¡AL AGUA!', c.x, AGUA_Y - 60, { tam: 2, col: '#bfefff', vida: 80 });
     habla(c, pick(FRASES.agua), true, AGUA_Y - 100);
-    muestraCita(pick(['paco', 'piscinas']), 3);
+    muestraCita(c.cavoEnTurno === J.turnos ? 'tragame' : pick(['paco', 'piscinas']), 3);
     if (c === J.actual) J.acabaTurno = true;
     return;
   }
@@ -1044,6 +1044,7 @@ function controles(c) {
   }
   // taladro y martillo: paran al volver a pulsar o cuando ya no queda nada que romper
   if (c.estado === 'cava') {
+    c.cavoEnTurno = J.turnos;
     // lo que tiene delante la broca (un círculo del tamaño del túnel) o debajo del martillo
     const [ax, ay, ar] = c.cavaDir ? [c.x + c.cavaDir[0] * 34, c.y - 32 + c.cavaDir[1] * 34, 28] : [c.x, c.y + 10, 14];
     let hay = false;
@@ -1201,11 +1202,20 @@ const CITAS_CUCS = {
   pala: "A pic i pala tots!",
   dispensi: "Dispensi!",
   malament: "De moment tot va malament.",
+  nosPegan: "¡Nos pegan!",
+  tragame: "Tierra, trágame.",
+  arrancarlo: "¡Trata de arrancarlo, por Dios!",
+  falles: "Ja estem en falles.",
+  castanya: "¡Hala, toma castaña!",
+  consta: "¡No me consta!",
+  houston: "Houston, tenim un problema.",
+  tomate: "¡Toma tomate!",
 };
 function muestraCita(id, prioridad = 0) {
   if (J.pantalla !== 'partida' || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return;
   const texto = CITAS_CUCS[id];
   J.cita = { texto, prioridad, hasta: J.frames + Math.max(90, 34 + texto.length * 2.4) };
+  suenaCita(id, J.cita);
 }
 function dibujaCita() {
   const cita = J.cita;

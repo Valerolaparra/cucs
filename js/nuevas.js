@@ -476,6 +476,9 @@ Object.assign(OBJETOS, {
         if (o.t > 480) { o.vuelve = true; o.camara = false; }
       } else { o.vy -= 0.08; o.vx *= 0.98; }
       const nx = o.x + o.vx, ny = o.y + o.vy;
+      if (!o.vuelve && !o.citaAgua && o.vy > 0 && ny > AGUA_Y - 60) {
+        o.citaAgua = true; muestraCita('houston', 2);
+      }
       if (!o.vuelve && (Terreno.chocaCirculo(nx, ny, 10) || ny > AGUA_Y - 10)) { o.vx *= -0.4; o.vy *= -0.4; }
       else { o.x = nx; o.y = ny; }
       o.x = clamp(o.x, 10, MW - 10);

@@ -308,6 +308,7 @@ Object.assign(OBJETOS, {
       const v = J.cucs.find(c => vivo(c) && !c.invisible && (o.t > 12 || c !== o.dueño) && Math.abs(c.x - o.x) < 12 && o.y > c.y - ALTO_CUC - 4 && o.y < c.y + 4);
       if (v) {
         v.moco = 2; v.mocoCara = true; daña(v, 5);
+        muestraCita('tomate', 4);
         RepeticionCercana.impacto('moco', v.x, v.y - ALTO_CUC * 0.8);
         rotulo(pick(['¡PUAJ!', '¡EN TODA LA CARA!', '¡QUÉ ASCO!']), v.x, v.y - ALTO_CUC - 30, { tam: 1.5, col: '#9be564', vida: 70 });
         chasquido(0.15, 0.3, 600); tono(200, 90, 0.2, 'sine', 0.1);

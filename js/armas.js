@@ -112,6 +112,7 @@ function explota(x, y, r, dano, op = {}) {
     else if (r >= 70 && Math.random() < 0.33) muestraCita('oigo', 1);
   }
   // a quién le llega
+  const equiposGolpeados = new Map();
   for (const c of J.cucs) {
     if (c.estado === 'muerto' || c.estado === 'ahogado') continue;
     const cx = c.x, cy = c.y - ALTO_CUC / 2;
@@ -129,11 +130,16 @@ function explota(x, y, r, dano, op = {}) {
       const vidaAntes = c.vida;
       daña(c, n);
       if (acumulado) acumulado.set(c, previo + vidaAntes - c.vida);
+      if (c.vida < vidaAntes) {
+        equiposGolpeados.set(c.eq, (equiposGolpeados.get(c.eq) || 0) + 1);
+        if (c === op.dueno) muestraCita('consta', 3);
+      }
     }
     const nx = (cx - x) / (d || 1), ny = (cy - y) / (d || 1);
     const fuerza = (op.empuje ?? 1) * empujeOnda(r) * f;
     if (f > 0.03) empuja(c, nx * fuerza, ny * fuerza - 3.2 * f);
   }
+  if ([...equiposGolpeados.values()].some(n => n >= 2)) muestraCita('nosPegan', 2);
   // los objetos también saltan, y las mierdas y masclets cercanos se disparan
   for (const o of J.obj) {
     if (o.muerto) continue;
@@ -238,6 +244,7 @@ function dispara(c, arma, fuerza) {
       return 'proyectil';
     }
     case 'trodebac': case 'traca': {
+      if (arma.id === 'traca') muestraCita('falles', 2);
       const v = 3 + fuerza * 14;
       J.obj.push({ tipo: arma.id, x: hx, y: hy, vx: dx * v, vy: dy * v, t: 0, dueño: c, activo: true, r: 3, giro: c.dir * 0.3, rot: 0,
         mecha: Math.round(mechaDe(c.eq, 'traca') * 60 * LENTO) });
@@ -305,7 +312,7 @@ function pasoGolpe(c) {
         if (o.vida < vidaAntes) {
           o.ojoMorado = true;
           if (punyo && Math.random() < 0.42) muestraCita('calli', 4);
-          if (!punyo && porDetras) muestraCita('maldat', 2);
+          if (!punyo) muestraCita(porDetras ? 'maldat' : 'castanya', 3);
           o.sangreCaraHasta = J.t + 155;
           caraGolpeada ??= o;
           for (let i = 0; i < 13; i++) {
@@ -382,7 +389,7 @@ const OBJETOS = {
       for (let i = 0; i < pasos; i++) {
         o.x += o.vx / pasos; o.y += o.vy / pasos;
         if (o.y > AGUA_Y) { chapuzon(o.x, 10); o.muerto = true; return; }
-        if (Terreno.solido(o.x, o.y) || cucEn(o.x, o.y, 0, o.t < 8 ? o.dueño : null)) { explota(o.x, o.y, 38, 61, { texto: '¡TRO!', tope: 50 }); o.muerto = true; return; }   // un impacto directo quita 50 justos
+        if (Terreno.solido(o.x, o.y) || cucEn(o.x, o.y, 0, o.t < 8 ? o.dueño : null)) { explota(o.x, o.y, 38, 61, { texto: '¡TRO!', tope: 50, dueno: o.dueño }); o.muerto = true; return; }   // un impacto directo quita 50 justos
       }
       if (o.x < -400 || o.x > MW + 400) o.muerto = true;
     },
@@ -398,7 +405,7 @@ const OBJETOS = {
       if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x, y: o.y - 4, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1, vida: rnd(6, 12), g: 0.05 });
       if (o.t % 20 === 0) chasquido(0.05, 0.05, 5000, null, null, 'highpass');
       if (o.t >= o.mecha) {
-        explota(o.x, o.y - 2, 28, 26, { texto: '¡TRACA!' });
+        explota(o.x, o.y - 2, 28, 26, { texto: '¡TRACA!', dueno: o.dueño });
         for (let k = 0; k < 7; k++) J.obj.push({ tipo: 'petardo', x: o.x, y: o.y - 4, vx: rnd(-3.2, 3.2), vy: rnd(-7, -3.5), t: 0, mecha: 30 + Math.round(60 * LENTO) + k * 9 + rnd(0, 8), activo: true, rot: 0 });
         o.muerto = true; return;
       }
@@ -496,7 +503,10 @@ const OBJETOS = {
         for (let k = 0; k <= 9; k++) if (!Terreno.chocaCirculo(nx, o.y - k, o.r)) { sube = k; break; }
         if (sube >= 0) { o.x = nx; o.y -= sube; for (let k = 0; k < 9 && !Terreno.chocaCirculo(o.x, o.y + 1, o.r); k++) o.y++; if (!Terreno.chocaCirculo(o.x, o.y + 2, o.r)) o.suelo = false; o.salta = 0; }
         else if (o.salta < 2) { o.vy = -4.6; o.vx = o.dir * 1.6; o.suelo = false; o.salta++; o.y -= 2; }
-        else { o.dir *= -1; o.salta = 0; }
+        else {
+          o.dir *= -1; o.salta = 0;
+          if (!o.citaAtasco) { o.citaAtasco = true; muestraCita('arrancarlo', 2); }
+        }
       } else fisicaObjeto(o, 0.2, 0.8);
       if (o.t % 8 === 0) tono(110, 100, 0.05, 'square', 0.03);
       if (o.t % 2) particula({ tipo: 'chispa', x: o.x - o.dir * 6, y: o.y - 16, vx: rnd(-0.6, 0.6), vy: rnd(-1.2, -0.2), r: 1, vida: 12, g: 0.05 });
