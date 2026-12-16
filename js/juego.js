@@ -1214,6 +1214,19 @@ function muestraCita(id, prioridad = 0) {
   if (J.pantalla !== 'partida' || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return;
   const texto = CITAS_CUCS[id];
   J.cita = { texto, prioridad, hasta: J.frames + Math.max(90, 34 + texto.length * 2.4) };
+  vozCita(id);
+}
+// la voz de cada cita: musica/citas/<id>.mp3 (si no está, solo sale el subtítulo)
+const VOCES_CITAS = {};
+function vozCita(id) {
+  if (PARAMS.has('pasos')) return;   // en las pruebas automáticas no suena
+  try {
+    let a = VOCES_CITAS[id];
+    if (a === null) return;
+    if (!a) { a = VOCES_CITAS[id] = new Audio(`musica/citas/${id}.mp3`); a.volume = 1; a.addEventListener('error', () => { VOCES_CITAS[id] = null; }); }
+    for (const otra of Object.values(VOCES_CITAS)) if (otra && otra !== a && !otra.paused) otra.pause();   // una voz cada vez
+    a.currentTime = 0; a.play().catch(() => {});
+  } catch (e) {}
 }
 function dibujaCita() {
   const cita = J.cita;
