@@ -104,7 +104,13 @@ function explota(x, y, r, dano, op = {}) {
   J.destellos.push({ x, y, r: r * 1.4, t: 0 });
   if (op.texto !== false) rotulo(op.texto || pick(['¡PUM!', '¡BUM!', '¡CATAPUM!', '¡PATAPAM!', '¡BOOM!']), x, y - r * 0.6, { tam: r > 50 ? 3 : 2, grad: DEGRADADO.fuego, vida: 45, sube: 0.8 });
   r > 40 ? SONIDO.boom() : SONIDO.fuerte();
-  if (r >= 70 && Math.random() < 0.33) muestraCita('oigo', 1);
+  if (dano > 0) {
+    const cerca = J.cucs.some(c => vivo(c) && Math.hypot(c.x - x, c.y - y) < 38);
+    const desdeArriba = J.cucs.some(c => vivo(c) && y < c.y - ALTO_CUC && Math.hypot(c.x - x, c.y - ALTO_CUC / 2 - y) < ALCANCE_ONDA * (r + ALTO_CUC / 2));
+    if (cerca && Math.random() < 0.45) muestraCita('cagat', 1);
+    else if (desdeArriba && Math.random() < 0.45) muestraCita('enganyifa', 1);
+    else if (r >= 70 && Math.random() < 0.33) muestraCita('oigo', 1);
+  }
   // a quién le llega
   for (const c of J.cucs) {
     if (c.estado === 'muerto' || c.estado === 'ahogado') continue;
@@ -156,6 +162,7 @@ function chapuzon(x, r = 20) {
 function daña(c, n) {
   if (n <= 0 || c.estado === 'muerto' || c.estado === 'ahogado' || c.invisible) return;
   anotaDaño(c, n);
+  if (J.actual && c !== J.actual && aliados(c.eq, J.actual.eq)) muestraCita('dispensi', 3);
   c.vida = Math.max(0, c.vida - n);
   c.dañoTurno += n;
   if (J.fase !== 'inicio') J.foco = { c, t: J.t };
@@ -297,6 +304,7 @@ function pasoGolpe(c) {
         o.accion = { pose: 'golpe0', t: 16 }; o.rot = 0; o.giro *= 0.5;
         if (o.vida < vidaAntes) {
           o.ojoMorado = true;
+          if (punyo && Math.random() < 0.42) muestraCita('calli', 4);
           if (!punyo && porDetras) muestraCita('maldat', 2);
           o.sangreCaraHasta = J.t + 155;
           caraGolpeada ??= o;

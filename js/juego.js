@@ -862,7 +862,7 @@ function empiezaTurno() {
   if (J.modoJuego === MODO_A_HOSTIAS && J.turnos === 1) muestraCita('hostias', 4);
   if (!eq.citaUltimo && eq.cucs.length > 1 && vivosDe(eq).length === 1) {
     eq.citaUltimo = true;
-    muestraCita('alcalde', 2);
+    muestraCita(pick(['alcalde', 'malament']), 2);
   } J.foco = null; J.focoSuelta = false;
   if (c.invisible) { c.invisible = false; rotulo('¡AQUÍ ESTOY!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#ffffff', vida: 60 }); }
   // estados que trae de turnos anteriores
@@ -1149,7 +1149,7 @@ function controles(c) {
       if (ESP[arma.id]) { gasta(c, arma.id); tras(c, ESP[arma.id](c)); break; }
       gasta(c, arma.id);
       if (arma.id === 'extintor') { if (J.extintorUsado) { aviso('UNA VEZ POR TURNO'); devuelve(c, arma.id); break; } J.extintorUsado = true; c.estado = 'vuela'; c.combustible = 100; c.vy = -3; c.y -= 3; c.vuelaDesde = J.t; SONIDO.especial(); }
-      if (arma.id === 'martillo') { c.estado = 'cava'; c.cavaT = 420; c.cavaDir = null; c.cavaDesde = J.t; c.cavaVacio = 0; }
+      if (arma.id === 'martillo') { c.estado = 'cava'; c.cavaT = 420; c.cavaDir = null; c.cavaDesde = J.t; c.cavaVacio = 0; muestraCita('pala', 2); }
       break;
     case 'accion':
       if (ESP[arma.id]) { gasta(c, arma.id); tras(c, ESP[arma.id](c)); break; }
@@ -1194,6 +1194,13 @@ const CITAS_CUCS = {
   persona: "Mira si es buena persona.",
   conceto: "El conceto es el conceto.",
   hostias: "Aquí va a haber hondonadas de hostias.",
+  cagat: "Ara m’he cagat!",
+  calli: "Calli!",
+  enganyifa: "És una enganyifa dels de dalt.",
+  magdalenes: "Jo porto magdalenes.",
+  pala: "A pic i pala tots!",
+  dispensi: "Dispensi!",
+  malament: "De moment tot va malament.",
 };
 function muestraCita(id, prioridad = 0) {
   if (J.pantalla !== 'partida' || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return;

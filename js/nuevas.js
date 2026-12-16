@@ -119,6 +119,7 @@ Object.assign(ESP, {
   // ---- herramientas
   taladro(c, f, hx, hy, dx, dy) {
     c.accion = null; c.estado = 'cava'; c.cavaT = 160; c.cavaDir = [dx, dy]; c.cavaDesde = J.t; c.cavaVacio = 0;
+    muestraCita('pala', 2);
     if (dx) c.dir = Math.sign(dx);
     return 'sigue';
   },
