@@ -821,7 +821,7 @@ Object.assign(OBJETOS, {
 function recogeCaja(c, o) {
   o.muerto = true;
   if (o.clase === 'vida') {
-    muestraCita('a-lo-mejor-es-por-la-fotosintesis', 3, 1);
+    muestraCita(['a-lo-mejor-es-por-la-fotosintesis', 'surrealismo'], 3);
     c.vida = Math.min(150, c.vida + 30); c.veneno = null;
     rotulo('+30', c.x, c.y - ALTO_CUC - 14, { col: '#7aff8a', tam: 2, vida: 80 });
     aviso(`${c.p.nombre} SE CURA`);

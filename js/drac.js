@@ -98,7 +98,7 @@ Object.assign(OBJETOS, {
     chapuzon(o.x, 14);
     o.muerto = true;
     soltarBola(o.n);
-    muestraCita('donde-esta-la-pelotita', 3, 1);
+    muestraCita(['donde-esta-la-pelotita', 'marsupielago'], 3);
   };
   caja.explosion = o => { if (o.clase !== 'bola') explosion0.call(caja, o); };   // a las bolas no les pasa nada
   caja.dibuja = function (o) {

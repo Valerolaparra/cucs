@@ -463,10 +463,10 @@ function fisicaCuc(c) {
     const j = J.jugada;
     if (j && !j.cerrada) {
       j.agua = (j.agua || 0) + 1;
-      if (j.agua === 2) muestraCita('que-nos-vamos-a-ahogar', 6, 1);
-      else if (c === J.actual && c.saltoT >= j.inicio && !c.ultimoGolpe) muestraCita('sa-tirao', 4, 1);
-      else if (c === J.actual) muestraCita('claro-que-si-campeon', 4, 1);
-      else if (c.ultimoGolpe?.turno === J.turnos && c.ultimoGolpe.tipo === 'punyo') muestraCita('jajaja-hasta-manyana', 5, 1);
+      if (j.agua === 2) muestraCita(['que-nos-vamos-a-ahogar', 'houston', 'tragame'], 6, 0.7);
+      else if (c === J.actual && c.saltoT >= j.inicio && !c.ultimoGolpe) muestraCita(['sa-tirao', 'paco', 'surrealismo'], 4);
+      else if (c === J.actual) muestraCita(['claro-que-si-campeon', 'es-lamentable-y-es-lamentable', 'tragame'], 4);
+      else if (c.ultimoGolpe?.turno === J.turnos && c.ultimoGolpe.tipo === 'punyo') muestraCita(['jajaja-hasta-manyana', 'tomate', 'castanya', 'toma-ya'], 5);
     }
     if (!muestraCita(c.cavoEnTurno === J.turnos ? ['tragame', 'houston'] : ['paco', 'piscinas', 'tragame', 'houston'], 3)) habla(c, pick(FRASES.agua), true, AGUA_Y - 100);
     if (c === J.actual) J.acabaTurno = true;
@@ -489,7 +489,7 @@ function fisicaCuc(c) {
     const puente = J.puenteCita;
     if (puente && c.andando && Math.abs(c.x - puente.x) < 14 && Math.abs(c.y - puente.y) < 15) {
       J.puenteCita = null;
-      muestraCita('molt-be-estupendo', 3, 1);
+      muestraCita(['molt-be-estupendo', 'fas', 'enhorabuena', 'ole-tu'], 3);
     }
     // sigue de pie con la misma regla con la que se aterriza: si tiene suelo debajo o si no puede bajar ni un píxel
     // (si no, en algunos huecos se pasaba cada fotograma de 'suelo' a 'aire' y se veía entre dos posturas)
@@ -544,8 +544,8 @@ function fisicaCuc(c) {
       if (c.ultimoGolpe?.turno === J.turnos && c.vida > 0) {
         const { x, tipo } = c.ultimoGolpe;
         c.ultimoGolpe = null;
-        if (tipo === 'patada' && Math.abs(c.x - x) >= Math.min(250, MW * 0.15)) muestraCita('como-un-pepino', 4, 1);
-        else if (c.y > AGUA_Y - 70) muestraCita('imposible', 4, 1);
+        if (tipo === 'patada' && Math.abs(c.x - x) >= Math.min(250, MW * 0.15)) muestraCita(['como-un-pepino', 'castanya', 'toma-ya'], 4);
+        else if (c.y > AGUA_Y - 70) muestraCita(['imposible','casi','que-nos-vamos-a-ahogar'], 4);
       }
       // aterriza flexionando las piernas y levantando un poco de polvo
       if (golpe > 1.5) {
@@ -882,7 +882,7 @@ function empiezaTurno() {
     eq.citaUltimo = true;
     muestraCita(['estoy-un-poquito-nerviosa', 'alcalde', 'malament', 'follon'], 2, 1);
   }
-  if (J.enSerie && J.turnos === 1 && J.victorias.every(v => v === 1)) muestraCita('no-estoy-preparado-senyor', 5, 1);
+  if (J.enSerie && J.turnos === 1 && J.victorias.every(v => v === 1)) muestraCita(['no-estoy-preparado-senyor', 'estoy-un-poquito-nerviosa', 'alcalde'], 5, 0.7);
   J.foco = null; J.focoSuelta = false;
   if (c.invisible) { c.invisible = false; rotulo('¡AQUÍ ESTOY!', c.x, c.y - ALTO_CUC - 20, { tam: 1.5, col: '#ffffff', vida: 60 }); }
   // estados que trae de turnos anteriores
@@ -914,8 +914,8 @@ function acaba(eq) {
     const ganadores = J.equipos.filter(e => aliados(e, eq));
     if (J.finSerie) muestraCita('enhorabuena', 8, 1);
     else if (J.enSerie && J.victorias.every(n => n === 1)) muestraCita('al-loro', 8, 1);
-    else if (J.enParejas && ganadores.every(e => vivosDe(e).length)) muestraCita('sou-uns-autentics-herois', 8, 1);
-    else if (ganadores.every(e => vivosDe(e).length === e.cucs.length)) muestraCita('aqui-hay-nivel', 8, 1);
+    else if (J.enParejas && ganadores.every(e => vivosDe(e).length)) muestraCita(['sou-uns-autentics-herois', 'ole-tu'], 8, 1);
+    else if (ganadores.every(e => vivosDe(e).length === e.cucs.length)) muestraCita(['aqui-hay-nivel', 'maravilloso-espectacular', 'enhorabuena'], 8, 1);
   }
 }
 function todoQuieto() {
@@ -978,7 +978,7 @@ function pasoPartida() {
     case 'turno':
       if (J.reloj <= 300 && J.reloj > 0 && J.reloj % 60 === 0) tono(880, 1100, 0.1, 'sine', 0.12);
       J.reloj--;   // el tiempo corre también mientras se elige arma
-      if (J.reloj === 0 && !J.jugada?.arma) muestraCita('pues-no-tengo-ni-puta-idea', 4, 1);
+      if (J.reloj === 0 && !J.jugada?.arma) muestraCita(['pues-no-tengo-ni-puta-idea', 'hay-alguien-ahi', 'estoy-un-poquito-nerviosa'], 4);
       if (J.reloj <= 0 || J.acabaTurno) { J.fase = 'espera'; J.faseT = 0; J.menuArmas = false; J.mechaSel = null; J.cursor = null; J.carga = null; if (c.estado === 'vuela' || c.estado === 'cava') c.estado = 'aire'; }
       break;
     case 'control':   // el carro va solo
@@ -1012,8 +1012,8 @@ function pasoPartida() {
               j.burla = !j.rival && j.tiro ? pick(['¡EL AIRE HA PEDIDO LA BAJA!', '¡A LA PRÓXIMA ABRE LOS OJOS!', '¡CASI LE DAS AL MAPA!']) : '';
               J.fase = 'resumen'; J.faseT = 0;
               if (Video.duracion()) muestraCita(j.daño - j.rival > j.rival ? 'todo-eso-es-una-burda-manipulacion' : 'maravilloso-espectacular', 6, 1);
-              else if (j.daño - j.rival > j.rival) muestraCita('cuanto-mejor-es-peor', 4, 1);
-              else if (j.burla && j.rozo) muestraCita('casi', 4, 1);
+              else if (j.daño - j.rival > j.rival) muestraCita(['cuanto-mejor-es-peor', 'es-lamentable-y-es-lamentable', 'consta'], 4);
+              else if (j.burla && j.rozo) muestraCita(['casi','imposible','cuanto-mejor-es-peor'], 4);
               else if (j.burla) muestraCita(['fas', 'persona'], 1);
               else if (j.tiro && j.rival > 0 && Math.random() < 0.2) muestraCita('conceto', 1);
               break;
@@ -1059,7 +1059,7 @@ function controles(c) {
   }
   // volando con el extintor
   if (c.estado === 'vuela') {
-    if (c.y > AGUA_Y - 65 && !pisa(c.x, c.y)) muestraCita('pot-acabar-molt-malament', 3);
+    if (c.y > AGUA_Y - 65 && !pisa(c.x, c.y)) muestraCita(['pot-acabar-molt-malament', 'ojo-ojo-ojo', 'que-nos-vamos-a-ahogar'], 3);
     const sube = tieneBorracho('arr') || Entrada.tiene('salto') || J.t - c.vuelaDesde < 25;   // al principio despega solo
     if (c.combustible > 0) {
       // un poco difícil de llevar: el chorro no siempre empuja igual, da bandazos y el viento lo mueve
@@ -1075,7 +1075,7 @@ function controles(c) {
   }
   // taladro y martillo: paran al volver a pulsar o cuando ya no queda nada que romper
   if (c.estado === 'cava') {
-    if (c.cavoEnTurno !== J.turnos && !c.cavaDir) muestraCita('molt-ben-pensat-doctor', 3, 1);
+    if (c.cavoEnTurno !== J.turnos && !c.cavaDir) muestraCita(['molt-ben-pensat-doctor', 'pala', 'efectivament'], 3);
     c.cavoEnTurno = J.turnos;
     // lo que tiene delante la broca (un círculo del tamaño del túnel) o debajo del martillo
     const [ax, ay, ar] = c.cavaDir ? [c.x + c.cavaDir[0] * 34, c.y - 32 + c.cavaDir[1] * 34, 28] : [c.x, c.y + 10, 14];
@@ -1300,10 +1300,10 @@ const CITAS_CUCS = {
 const CITA_PROB = 0.5, CITA_HUECO = 20 * 60, CITA_REPITE = 4 * 60 * 60;
 // las que pueden sustituir a una frase normal del bocadillo, según lo que pase
 const CITAS_SITUACION = {
-  turno: ['alcalde', 'malament', 'follon', 'conceto', 'hostias', 'pala'],
-  golpe: ['cagat', 'oigo', 'nosPegan', 'enganyifa', 'malament', 'castanya', 'calli'],
-  agua: ['tragame', 'paco', 'piscinas', 'houston'],
-  muere: ['divinamente', 'parsimonia', 'paco', 'tragame'],
+  turno: ['alcalde', 'malament', 'follon', 'conceto', 'hostias', 'pala', 'estoy-un-poquito-nerviosa', 'dame-tu-fuerza-pegaso', 'al-loro', 'no-estoy-preparado-senyor', 'ojo-ojo-ojo', 'estan-ustedes-jugando'],
+  golpe: ['cagat', 'oigo', 'nosPegan', 'enganyifa', 'malament', 'castanya', 'calli', 'aixo-es-un-delicte', 'mala-llet-eh', 'tela-eh-tela', 'que-dius-ara', 'pero-que-me-estas-container', 'todo-eso-es-una-burda-manipulacion', 'imposible'],
+  agua: ['tragame', 'paco', 'piscinas', 'houston', 'que-nos-vamos-a-ahogar', 'sa-tirao', 'hay-alguien-ahi'],
+  muere: ['divinamente', 'parsimonia', 'paco', 'tragame', 'ja-esta-no-cal-dir', 'tela-eh-tela'],
 };
 function muestraCita(ids, prioridad = 0, prob = CITA_PROB) {
   if (!['partida', 'fin'].includes(J.pantalla) || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return false;
@@ -1315,7 +1315,7 @@ function muestraCita(ids, prioridad = 0, prob = CITA_PROB) {
   const id = pick(libres), texto = CITAS_CUCS[id];
   usadas[id] = J.citaUltima = J.frames;
   J.cita = { texto, prioridad, hasta: J.frames + Math.max(90, 34 + texto.length * 2.4) };
-  if (!Object.hasOwn(CITAS_APM, id)) vozCita(id);
+  vozCita(id);
   return true;
 }
 // una frase de la situación: a veces una cita (subtítulo y voz) y si no, la normal en el bocadillo
@@ -1854,17 +1854,17 @@ function anotaDaño(c, cantidad) {
     j.rival += n;
     if (autor.ultimoAtacante === c) {
       autor.ultimoAtacante = null;
-      muestraCita('me-quedo-mas-a-gusto', 4, 1);
+      muestraCita(['me-quedo-mas-a-gusto', 'toma-ya', 'efectivament'], 4);
     }
     c.ultimoAtacante = autor;
     if (n === c.vida) {
       j.bajas = (j.bajas || 0) + 1;
       if (j.bajas === 3) muestraCita('ponga-tres-canyas', 6, 1);
-      else if (J.enParejas) muestraCita('ole-tu', 4, 1);
+      else if (J.enParejas) muestraCita(['ole-tu', 'enhorabuena', 'maravilloso-espectacular'], 4);
     }
   } else if (n === c.vida) {
-    if (c === autor && j.arma && c.y <= AGUA_Y + 8) muestraCita('es-lamentable-y-es-lamentable', 5, 1);
-    else if (c.eq !== autor.eq && J.enParejas) muestraCita('es-motiu-de-cese', 5, 1);
+    if (c === autor && j.arma && c.y <= AGUA_Y + 8) muestraCita(['es-lamentable-y-es-lamentable', 'consta', 'casi'], 5);
+    else if (c.eq !== autor.eq && J.enParejas) muestraCita(['es-motiu-de-cese', 'que-esteu-fent', 'aixo-es-un-delicte'], 5);
   }
   if (j.daño >= 200 && !j.hasta) j.hasta = J.t + 65;
   puntua(autor, c, n);

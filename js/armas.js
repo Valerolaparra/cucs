@@ -132,7 +132,7 @@ function explota(x, y, r, dano, op = {}) {
       if (acumulado) acumulado.set(c, previo + vidaAntes - c.vida);
       if (c.vida < vidaAntes) {
         equiposGolpeados.set(c.eq, (equiposGolpeados.get(c.eq) || 0) + 1);
-        if (acumulado && previo < 50 && acumulado.get(c) === 50) muestraCita('en-to-lo-negro', 5, 1);
+        if (acumulado && previo < 50 && acumulado.get(c) === 50) muestraCita(['en-to-lo-negro', 'tela-eh-tela', 'maravilloso-espectacular'], 5, 0.6);
         if (c === op.dueno) muestraCita(['consta', 'tragame', 'houston'], 3);
       }
     }
@@ -140,7 +140,7 @@ function explota(x, y, r, dano, op = {}) {
     const fuerza = (op.empuje ?? 1) * empujeOnda(r) * f;
     if (f > 0.03) empuja(c, nx * fuerza, ny * fuerza - 3.2 * f);
   }
-  if (J.enParejas && J.equipos.some(e => equiposGolpeados.has(e) && [...equiposGolpeados.keys()].some(o => o !== e && aliados(o, e)))) muestraCita('que-esteu-fent', 4, 1);
+  if (J.enParejas && J.equipos.some(e => equiposGolpeados.has(e) && [...equiposGolpeados.keys()].some(o => o !== e && aliados(o, e)))) muestraCita(['que-esteu-fent', 'aixo-quina-broma-es', 'dispensi'], 4);
   if ([...equiposGolpeados.values()].some(n => n >= 2)) muestraCita(['nosPegan', 'hostias', 'follon'], 2);
   // los objetos también saltan, y las mierdas y masclets cercanos se disparan
   for (const o of J.obj) {
@@ -152,7 +152,7 @@ function explota(x, y, r, dano, op = {}) {
       o.encadenada = true;
       if (J.jugada && !J.jugada.cerrada) {
         J.jugada.trampas = (J.jugada.trampas || 0) + 1;
-        if (J.jugada.trampas === 2) muestraCita('mala-llet-eh', 5, 1);
+        if (J.jugada.trampas === 2) muestraCita(['mala-llet-eh', 'enganyifa', 'todo-eso-es-una-burda-manipulacion'], 5);
       }
     }
     if (OBJETOS[o.tipo].explosion && d < r + 12) OBJETOS[o.tipo].explosion(o);
@@ -180,7 +180,7 @@ function daña(c, n) {
   if (J.actual && c !== J.actual && aliados(c.eq, J.actual.eq)) muestraCita(['dispensi', 'persona', 'consta'], 3);
   const vidaAntes = c.vida;
   c.vida = Math.max(0, c.vida - n);
-  if (c.vida === 1 && vidaAntes > 1) muestraCita('aixo-quina-broma-es', 4, 1);
+  if (c.vida === 1 && vidaAntes > 1) muestraCita(['aixo-quina-broma-es', 'casi', 'imposible', 'tela-eh-tela'], 4, 0.6);
   c.dañoTurno += n;
   if (J.fase !== 'inicio') J.foco = { c, t: J.t };
   rotulo('-' + n, c.x, c.y - ALTO_CUC - 14, { col: c.eq.col, tam: 2, vida: 80, sube: 0.6 });
@@ -244,7 +244,7 @@ function dispara(c, arma, fuerza) {
   const dx = c.dir * Math.cos(a), dy = Math.sin(a);
   const eq = c.eq;
   if (J.jugada) J.jugada.arma = arma.id;
-  if (DRAC_RONDA[arma.id]) muestraCita('dame-tu-fuerza-pegaso', 4, 1);
+  if (DRAC_RONDA[arma.id]) muestraCita(['dame-tu-fuerza-pegaso', 'estan-ustedes-jugando', 'fuego-into-my-body', 'follon'], 4);
   gasta(c, arma.id);
   c.accion = { pose: 'lanza1', t: 18 };
   if (ESP[arma.id]) return ESP[arma.id](c, fuerza, hx, hy, dx, dy);
@@ -265,7 +265,7 @@ function dispara(c, arma, fuerza) {
       return 'proyectil';
     }
     case 'masclet': case 'mierda': {
-      if (arma.id === 'masclet') muestraCita('estan-ustedes-jugando', 3, 1);
+      if (arma.id === 'masclet') muestraCita(['estan-ustedes-jugando', 'ojo-ojo-ojo', 'pot-acabar-molt-malament'], 3, 0.35);
       J.obj.push({ tipo: arma.id, x: c.x + c.dir * 14, y: c.y - 10, vx: c.dir * 0.6, vy: -1.5, r: arma.id === 'masclet' ? 7 : 5, fisica: true, t: 0,
         mecha: arma.id === 'masclet' ? 300 : 0, activo: arma.id === 'masclet', dueño: c });
       c.accion = { pose: 'punyo0', t: 14 };
@@ -273,14 +273,14 @@ function dispara(c, arma, fuerza) {
       return 'retirada';
     }
     case 'carro': {
-      if (J.cucs.filter(o => o !== c && vivo(o) && Math.hypot(o.x - c.x, o.y - c.y) < 160).length >= 2) muestraCita('cuidao-con-este-que-esta-loco', 3, 1);
+      if (J.cucs.filter(o => o !== c && vivo(o) && Math.hypot(o.x - c.x, o.y - c.y) < 160).length >= 2) muestraCita(['cuidao-con-este-que-esta-loco', 'ojo-ojo-ojo', 'hostias'], 3);
       J.obj.push({ tipo: 'carro', x: c.x + c.dir * 26, y: c.y - 16, vx: 0, vy: 0, r: 13, fisica: true, dir: c.dir, t: 0, activo: true, dueño: c, salta: 0 });
       return 'carro';
     }
     case 'escopeta': {
       if (escopetazo(c, hx, hy, dx, dy) && J.jugada) {
         J.jugada.corchos = (J.jugada.corchos || 0) + 1;
-        if (J.jugada.corchos === 2) muestraCita('pim-pam-toma-lacasitos', 4, 1);
+        if (J.jugada.corchos === 2) muestraCita(['pim-pam-toma-lacasitos', 'toma-ya', 'tomate'], 4);
       }
       c.accion = null;
       c.disparos = (c.disparos || 0) + 1;
@@ -330,7 +330,7 @@ function pasoGolpe(c) {
         if (o.vida < vidaAntes) {
           o.ojoMorado = true;
           o.ultimoGolpe = { tipo: G0.tipo, x: o.x, turno: J.turnos };
-          if (punyo) muestraCita('aixo-es-un-delicte', 4, 1);
+          if (punyo) muestraCita(['aixo-es-un-delicte', 'calli', 'castanya', 'tomate'], 4, 0.4);
           if (punyo) muestraCita(['calli', 'castanya', 'tomate'], 3, 0.4);
           if (!punyo) muestraCita(porDetras ? ['maldat', 'enganyifa'] : ['castanya', 'tomate', 'calli'], 3);
           o.sangreCaraHasta = J.t + 155;
@@ -401,13 +401,13 @@ const OBJETOS = {
             J.jugada.rozo = true;
             if (cerca.andando && J.jugada.esquiva !== cerca) {
               J.jugada.esquiva = cerca;
-              muestraCita('fantasma', 3, 1);
+              muestraCita(['fantasma','hay-alguien-ahi','surrealismo'], 3);
             }
           }
         }
         if (Terreno.solido(o.x, o.y) || cucEn(o.x, o.y, 0, o.t < 8 ? o.dueño : null)) { palmeraCoet(o.x - o.vx / pasos * 2, o.y - o.vy / pasos * 2); o.muerto = true; return; }
       }
-      if (o.x < -400 || o.x > MW + 400) { o.muerto = true; muestraCita('no-porta-pas-gps-voste', 3, 1); }
+      if (o.x < -400 || o.x > MW + 400) { o.muerto = true; muestraCita(['no-porta-pas-gps-voste', 'houston'], 3); }
       particula({ tipo: 'chispa', x: o.x - o.vx, y: o.y - o.vy, vx: rnd(-0.6, 0.6), vy: rnd(-0.3, 0.6), r: rnd(1, 2), vida: rnd(10, 20), col: pick(['#fff6c2', '#ffd23f', '#ff9f1c']) });
       if (o.t % 2) particula({ tipo: 'humo', x: o.x - o.vx * 1.5, y: o.y - o.vy * 1.5, vx: 0, vy: -0.2, r: 2.5, vida: 40, viento: true, col: '#9a96a2' });
     },
@@ -436,7 +436,7 @@ const OBJETOS = {
       if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x, y: o.y - 4, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1, vida: rnd(6, 12), g: 0.05 });
       if (o.t % 20 === 0) chasquido(0.05, 0.05, 5000, null, null, 'highpass');
       if (o.t >= o.mecha) {
-        muestraCita('fuego-into-my-body', 3, 1);
+        muestraCita(['fuego-into-my-body', 'estan-ustedes-jugando'], 3);
         explota(o.x, o.y - 2, 28, 26, { texto: '¡TRACA!', dueno: o.dueño });
         for (let k = 0; k < 7; k++) J.obj.push({ tipo: 'petardo', x: o.x, y: o.y - 4, vx: rnd(-3.2, 3.2), vy: rnd(-7, -3.5), t: 0, mecha: 30 + Math.round(60 * LENTO) + k * 9 + rnd(0, 8), activo: true, rot: 0 });
         o.muerto = true; return;
@@ -490,7 +490,7 @@ const OBJETOS = {
       o.t++; fisicaObjeto(o, 0.3);
       if (o.y > AGUA_Y) { chapuzon(o.x, 10); o.muerto = true; return; }
       if (o.t % 2 === 0) particula({ tipo: 'chispa', x: o.x + 3, y: o.y - 9, vx: rnd(-0.8, 0.8), vy: rnd(-1.5, -0.3), r: 1.1, vida: rnd(8, 16), g: 0.05 });
-      if (o.t === o.mecha - 45 && J.cucs.some(c => vivo(c) && Math.hypot(c.x - o.x, c.y - o.y) < 80)) muestraCita('ojo-ojo-ojo', 4, 1);
+      if (o.t === o.mecha - 45 && J.cucs.some(c => vivo(c) && Math.hypot(c.x - o.x, c.y - o.y) < 80)) muestraCita(['ojo-ojo-ojo', 'pot-acabar-molt-malament', 'cagat'], 4);
       if (o.t % 30 === 0) chasquido(0.08, 0.06, 5000, null, null, 'highpass');
       if (o.t >= o.mecha) { explota(o.x, o.y - 4, 74, 75, { texto: '¡MASCLETÀ!' }); o.muerto = true; }
     },
@@ -516,7 +516,7 @@ const OBJETOS = {
         if (o.cuenta <= 0) {
           const dañoAntes = J.jugada?.daño;
           explota(o.x, o.y - 3, 40, 48, { texto: '¡PLAF!' });
-          if (o.encadenada && J.jugada?.daño > dañoAntes) muestraCita('surrealismo', 4, 1);
+          if (o.encadenada && J.jugada?.daño > dañoAntes) muestraCita(['surrealismo','maravilloso-espectacular','tela-eh-tela'], 4);
           for (let i = 0; i < 18; i++) particula({ tipo: 'tierra', x: o.x, y: o.y, vx: rnd(-4, 4), vy: rnd(-6, -1), g: G, r: rnd(1.5, 3), col: pick(['#5a3a1e', '#6e4a26', '#3e2812']), vida: 80 });
           o.muerto = true;
         }
@@ -552,7 +552,7 @@ const OBJETOS = {
   avion: {
     paso(o) {
       o.t++; o.x += o.vx;
-      if (o.x >= 0 && o.x <= MW && !o.citaEntrada) { o.citaEntrada = true; muestraCita('tenemos-una-cacatua', 3, 1); }
+      if (o.x >= 0 && o.x <= MW && !o.citaEntrada) { o.citaEntrada = true; muestraCita(['tenemos-una-cacatua', 'marsupielago', 'surrealismo'], 3); }
       if (o.t % 6 === 0) tono(90, 90, 0.08, 'sawtooth', 0.025);
       const k = o.soltadas;
       if (k < 5 && (o.x - (o.obj - o.dirv * 70 + o.dirv * k * 35)) * o.dirv >= 0) {
@@ -572,8 +572,8 @@ const OBJETOS = {
       if (c) golpe = { ax: Math.sign(o.x - c.x) * 0.3 || 0.3, ay: -1 };
       else { const r = fisicaObjeto(o, 1, 1); if (r) golpe = r; else return; }
       o.golpes++;
-      if (c && o.golpes === 3) muestraCita('que-dius-ara', 4, 1);
-      else if (c && o.golpes === 2) muestraCita('efectivament', 4, 1);
+      if (c && o.golpes === 3) muestraCita(['que-dius-ara', 'pero-que-me-estas-container', 'surrealismo'], 4);
+      else if (c && o.golpes === 2) muestraCita(['efectivament','molt-ben-pensat-doctor','aqui-hay-nivel'], 4);
       if (o.golpes >= 3) {
         rotulo('¡PSSSS!', o.x, o.y - 18, { tam: 1.5, col: '#bfe8ff', vida: 40 });
         explota(o.x, o.y, 14, 10, { texto: false, agujero: 0.6, empuje: 0.5 });
@@ -600,7 +600,7 @@ const OBJETOS = {
       if (t === 20) tono(500, 120, 0.4, 'sine', 0.08);
       if (t === 40) for (let i = 0; i < 16; i++) particula({ tipo: 'gota', x: o.ox + rnd(-10, 10), y: o.oy, vx: rnd(-1.6, 1.6), vy: rnd(-4, -1.5), g: G, r: rnd(1.4, 2.6), vida: 45, col: pick(['#7a9a4a', '#5a7a3a', '#9ab86a']) });
       if (t === 46) { c.x = o.dx; c.y = o.dy; c.linea = o.dy; c.hundido = 1; c.dir = o.dx >= o.ox ? 1 : -1; chasquido(0.15, 0.2, 700); }
-      if (t === 86) muestraCita('hay-alguien-ahi', 3, 1);
+      if (t === 86) muestraCita(['hay-alguien-ahi', 'fantasma'], 3);
       if (t > 60 && t <= 86) c.hundido = 1 - suave((t - 60) / 26);
       if (t === 62) tono(150, 450, 0.3, 'square', 0.06);
       if (t === 86) {
