@@ -1215,7 +1215,6 @@ function muestraCita(id, prioridad = 0) {
   if (J.pantalla !== 'partida' || (J.cita?.hasta > J.frames && J.cita.prioridad >= prioridad)) return;
   const texto = CITAS_CUCS[id];
   J.cita = { texto, prioridad, hasta: J.frames + Math.max(90, 34 + texto.length * 2.4) };
-  suenaCita(id, J.cita);
 }
 function dibujaCita() {
   const cita = J.cita;

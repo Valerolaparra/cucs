@@ -176,32 +176,3 @@ setInterval(() => Musica.tick(), 50);
 setInterval(() => { if (AC && AC.state !== 'running' && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) AC.resume().catch(() => {}); }, 500);
 // temas de pelea que van rotando durante la partida
 const PELEAS = ['pelea', 'fallera', 'persecucion', 'verbena', 'tension'];
-
-// Voces sintetizadas locales para los subtítulos. Se comparte un canal para que no se pisen.
-const cacheCitas = new Map();
-let vozCita = null;
-async function suenaCita(id, cita) {
-  if (!AC) return;
-  if (vozCita) { vozCita.stop(); vozCita = null; }
-  let carga = cacheCitas.get(id);
-  if (!carga) {
-    carga = fetch(`musica/frases/${id}.mp3`).then(r => {
-      if (!r.ok) throw new Error('Audio no disponible');
-      return r.arrayBuffer();
-    }).then(datos => AC.decodeAudioData(datos));
-    cacheCitas.set(id, carga);
-  }
-  try {
-    const buffer = await carga;
-    if (J.cita !== cita || J.frames >= cita.hasta || J.pantalla !== 'partida' || J.pausa || AC.state !== 'running') return;
-    const voz = AC.createBufferSource(), volumen = AC.createGain();
-    voz.buffer = buffer;
-    volumen.gain.value = 0.72;
-    voz.connect(volumen).connect(salidaFx);
-    voz.onended = () => { if (vozCita === voz) vozCita = null; };
-    vozCita = voz;
-    voz.start();
-  } catch {
-    cacheCitas.delete(id);
-  }
-}
