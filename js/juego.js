@@ -319,6 +319,7 @@ function dibujaOjoMorado(h) {
   g.restore();
 }
 function dibujaHeridas(c, d, pose) {
+  if (d.ia && d.ia.includes(pose)) return;   // postura redibujada con IA: las heridas no cuadrarían
   const n = nivelHeridas(c), [H, im] = datosHeridas(c);
   const t = H?.poses[pose];
   if (n && H) {
