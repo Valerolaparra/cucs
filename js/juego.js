@@ -191,7 +191,8 @@ function dibujaCuc(c) {
   if (c.chafado > J.t) { const k = Math.min(1, (c.chafado - J.t) / 20); g.scale(1 + 0.4 * k, 1 - 0.7 * k); }
   g.scale(c.dir * z, z);
   if (J.gusano) { dibujaGusano(c, img, d, pose); g.restore(); return; }
-  if (c.estado === 'vuela' && !c.kaito) { g.save(); g.translate(-60, -150); g.scale(1 / S, 1 / S); dibujoArma('extintor'); g.restore(); }
+  if (c.estado === 'vuela' && !c.kaito) { g.save(); if (d.ia && d.ia.includes('vuela0')) { g.translate(-48, -118); g.rotate(0.5); } else g.translate(-60, -150);   // con la postura nueva (tumbado hacia delante), a la espalda
+  g.scale(1 / S, 1 / S); dibujoArma('extintor'); g.restore(); }
   celda(img, d, pose);
   if (c.estado === 'cava' && !c.cavaDir) { g.save(); g.scale(1 / S, 1 / S); g.translate(13 + Math.sin(J.t * 2.3) * 0.8, -ALTO_CUC * 0.36 + (J.t % 3) * 1.2); pintaImg('martillo', 44); g.restore(); }
   if (c.estado === 'cava' && c.cavaDir) { g.save(); g.scale(1 / S, 1 / S); g.translate(10, -ALTO_CUC / 2); g.rotate(Math.atan2(c.cavaDir[1], Math.abs(c.cavaDir[0]) || 0.001)); g.translate(14 + Math.sin(J.t) * 1.2, 0); pintaImg('taladro', 30); g.restore(); }
