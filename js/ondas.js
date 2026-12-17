@@ -45,7 +45,7 @@ Himno.para = function () { if (this.audio) this.audio.pause(); };
 setInterval(() => { if (!Musica.activa && Himno.suena()) Himno.para(); }, 250);   // la tecla M también lo calla
 Himno.acaba = function () { const d = this.despues; this.despues = null; Musica.actual = null; Musica.toca(d && d !== 'himno' ? d : pick(PELEAS)); };
 
-// Con un altavoz puesto suena Extremoduro: el reproductor oficial de YouTube, a la vista (200x200, arriba a la derecha,
+// Con un altavoz puesto suena Extremoduro: el reproductor oficial de YouTube, a la vista (200x200, arriba a la izquierda,
 // como piden sus normas), con canciones al azar de esta lista (un Mix de YouTube). Al quitarse el altavoz vuelve la música
 // del juego. Sin internet no sale nada y el juego sigue igual. En las pruebas automáticas no se carga.
 const ALTAVOZ_LISTA = 'RDiqt-nuwTTkE', ALTAVOZ_PRIMERA = 'iqt-nuwTTkE', ALTAVOZ_LADO = 200;
@@ -55,7 +55,7 @@ const Altavoz = { activo: false, despues: null, player: null, listo: false, carg
   const caja = () => {
     if (A.caja) return A.caja;
     const d = document.createElement('div');
-    d.style.cssText = `position:fixed;right:10px;top:10px;width:${ALTAVOZ_LADO}px;height:${ALTAVOZ_LADO}px;z-index:50;display:none;border:3px solid #14101a;border-radius:6px;overflow:hidden;background:#000;box-shadow:0 2px 10px rgba(0,0,0,.6)`;
+    d.style.cssText = `position:fixed;left:0;top:10px;width:${ALTAVOZ_LADO}px;height:${ALTAVOZ_LADO}px;z-index:50;display:none;border:3px solid #14101a;border-left:0;border-radius:0 6px 6px 0;overflow:hidden;background:#000;box-shadow:0 2px 10px rgba(0,0,0,.6)`;
     const p = document.createElement('div'); p.id = 'altavoz-yt'; d.appendChild(p); document.body.appendChild(d);
     return A.caja = d;
   };
@@ -75,8 +75,8 @@ const Altavoz = { activo: false, despues: null, player: null, listo: false, carg
   };
   A.empieza = function () {
     this.activo = true; this.despues = Musica.actual; Musica.para(); const k = caja();
-    // en el móvil, por debajo de la fila de botones de arriba (pausa, zoom...) y a la izquierda de DISPARA y ARMAS
-    if (Entrada.control === 'tactil') { k.style.top = 'calc(1.5vh + 52px)'; k.style.right = 'calc(3vw + min(40vh, 220px) + 12px)'; } else { k.style.top = '10px'; k.style.right = '10px'; }
+    // arriba a la izquierda, pegado al borde: en el móvil ahí no hay botones (los de arriba van a la derecha) y queda por encima de la cruceta
+    k.style.top = Entrada.control === 'tactil' ? '1.5vh' : '10px';
     k.style.display = 'block';
     if (this.listo) otra(); else if (window.YT && YT.Player) crea(); else carga();
   };
