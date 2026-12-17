@@ -4,14 +4,14 @@
 //  10 segundos: izquierda y derecha anda, saltar brinca, arriba y abajo apunta y disparar suelta un
 //  rayo láser de los ojos (hasta 3). Cada rayo quita 30 y hace un agujero pequeño.
 // =====================================================================
-const RICK_TIEMPO = 10 * 60, RICK_RAYOS = 3, RICK_DAÑO = 30, RICK_ALCANCE = 650, RICK_R = 9, RICK_ALTO = 70, RICK_RAYO_R = 20;
+const RICK_TIEMPO = 10 * 60, RICK_RAYOS = 3, RICK_DAÑO = 30, RICK_ALCANCE = 650, RICK_R = 9, RICK_ALTO = 80, RICK_RAYO_R = 20;
 {
   const a = { id: 'rickinillo', nombre: 'RICKINILLO', tipo: 'usa', municion: 1, desc: 'SALE RICK HECHO UN PEPINILLO Y LO MANEJAS 10 SEGUNDOS: ANDA, SALTA Y DISPARA HASTA 3 RAYOS LÁSER. CADA RAYO QUITA 30.' };
   ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG.rickinillo = { t: 30 };
 }
 const RICK_FRASES = ['¡SOY RICKINILLO!', '¡WUBBA LUBBA DUB DUB!', '¡PEPINILLO, MORTY!', '¡NADIE SE COME A RICKINILLO!'];
 // de dónde sale el rayo: de los ojos, hacia donde mira
-const ojosRick = o => [o.x + o.dir * 6, o.y + o.r - RICK_ALTO * 0.72];
+const ojosRick = o => [o.x + o.dir * 4, o.y + o.r - RICK_ALTO * 0.78];
 const anguloRick = o => o.dir > 0 ? -o.ang : Math.PI + o.ang;
 
 Object.assign(ESP, {
@@ -59,7 +59,7 @@ Object.assign(OBJETOS, {
       enMundo(o.x, o.y + o.r - bote, () => {
         if (o.dir < 0) g.scale(-1, 1);
         if (o.fin) g.rotate(Math.sin(o.fin / 2) * 0.3);
-        if (!pintaImg('rickinillo', RICK_ALTO, true)) {
+        if (!pintaImg('ricktraje', RICK_ALTO, true) && !pintaImg('rickinillo', RICK_ALTO, true)) {   // con la armadura de rata (Gemini); si no, el icono
           elipse(0, -RICK_ALTO / 2, 9, RICK_ALTO / 2, '#1a2a10'); elipse(0, -RICK_ALTO / 2, 8, RICK_ALTO / 2 - 1, '#5cae2e');
           RR(-6, -RICK_ALTO + 4, 12, 4, '#b8d8e8'); RR(-4, -RICK_ALTO * 0.72, 3, 3, '#fff'); RR(2, -RICK_ALTO * 0.72, 3, 3, '#fff');
         }
