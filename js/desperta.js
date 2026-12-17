@@ -1,11 +1,11 @@
 'use strict';
 // =====================================================================
 //  2026-12-17: LA DESPERTÀ (superdestructiva). Todos los personajes del mapa sacan el tro de bac y el
-//  jugador los maneja a todos a la vez: andan juntos, apuntan juntos y tiran juntos. Cada uno tira 3.
+//  jugador los maneja a todos a la vez: andan juntos, apuntan juntos y tiran juntos. Cada uno tira 5.
 // =====================================================================
-const DESPERTA_TIROS = 3, DESPERTA_TIEMPO = 30 * 60;
+const DESPERTA_TIROS = 5, DESPERTA_TIEMPO = 40 * 60;
 {
-  const a = { id: 'desperta', nombre: 'LA DESPERTÀ', tipo: 'usa', municion: 0, super: true, desc: 'TODOS LOS PERSONAJES SACAN EL TRO DE BAC Y LOS MANEJAS A TODOS A LA VEZ: ANDAN, APUNTAN Y TIRAN JUNTOS. CADA UNO TIRA 3.' };
+  const a = { id: 'desperta', nombre: 'LA DESPERTÀ', tipo: 'usa', municion: 0, super: true, desc: 'TODOS LOS PERSONAJES SACAN EL TRO DE BAC Y LOS MANEJAS A TODOS A LA VEZ: ANDAN, APUNTAN Y TIRAN JUNTOS. CADA UNO TIRA 5.' };
   ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG.desperta = { t: 26 };
 }
 
@@ -57,7 +57,7 @@ Object.assign(OBJETOS, {
           }
           SONIDO.aire(); chasquido(0.3, 0.2, 1500);
           o.tiros++; o.carga = null;
-          rotulo(o.tiros < DESPERTA_TIROS ? `¡${o.tiros}!` : '¡Y TRES!', J.cam.x, J.cam.y - 80, { tam: 2.5, grad: DEGRADADO.fuego, vida: 50 });
+          rotulo(o.tiros < DESPERTA_TIROS ? `¡${o.tiros}!` : '¡Y CINCO!', J.cam.x, J.cam.y - 80, { tam: 2.5, grad: DEGRADADO.fuego, vida: 50 });
         }
       }
       if (o.tiros >= DESPERTA_TIROS || o.t > DESPERTA_TIEMPO) { o.acabada = true; o.carga = null; }
