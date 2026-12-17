@@ -2297,7 +2297,7 @@ function repartir() {
 function dibujaConfig() {
   pintaFondoMenu(J.escenario < ESCENARIOS.length ? ESCENARIOS[J.escenario].id : 'penyarronya', 0.62);
   txt('NUEVA PARTIDA', PW / 2, PH * 0.07, { tam: 3, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
-  const filas = [['EQUIPOS', J.parejas ? 'POR PAREJAS · 2 CONTRA 2' : `${equiposPartida()} EQUIPOS`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['SERIE', J.mejorDeTres ? 'AL MEJOR DE TRES' : 'ABIERTA'], ['CUERPOS', J.gusano ? 'GUSANOS' : 'PERSONAS'], ['SONIDO', 'AJUSTAR'], ['', '¡A JUGAR!']];
+  const filas = [['EQUIPOS', J.parejas ? 'POR PAREJAS · 2 CONTRA 2' : `${equiposPartida()} EQUIPOS`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['PUNTUACIÓN', J.mejorDeTres ? 'AL MEJOR DE TRES' : 'CONTINUA'], ['CUERPOS', J.gusano ? 'GUSANOS' : 'PERSONAS'], ['SONIDO', 'AJUSTAR'], ['', '¡A JUGAR!']];
   const ult = filas.length - 1;
   filas.forEach(([a, b], i) => {
     // la partida arriba, los ajustes (cuerpos y sonido) en un bloque aparte y ¡A JUGAR! abajo
