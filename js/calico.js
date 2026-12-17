@@ -4,7 +4,7 @@
 //  pulsa disparar, suelta uno de los tres niños mutantes de Sanildefonso. Cada niño, al caer, apunta
 //  con su bazoka al rival más cercano y le dispara: quita 75.
 // =====================================================================
-const CALICO_V = 4.2, CALICO_NINOS = 3, NINO_DAÑO = 75, NINO_ALCANCE = 420, NINO_R = 8, NINO_ANCHO = 52, NINO_APUNTA = 45, BAZOKA_V = 7, BAZOKA_R = 30;
+const CALICO_V = 5, CALICO_NINOS = 3, NINO_DAÑO = 75, NINO_ALCANCE = 420, NINO_R = 8, NINO_ANCHO = 52, NINO_APUNTA = 45, BAZOKA_V = 7, BAZOKA_R = 30;
 // la boca del bazoka (al hombro del niño, hacia donde mira)
 const bocaBazoka = (o, dir) => [o.x + dir * NINO_ANCHO * 0.5, o.y + o.r - NINO_ANCHO * 0.44];
 // ¿hay tierra entre los dos puntos?
@@ -19,8 +19,9 @@ const alturaCalico = x => clamp(Terreno.sueloCielo(clamp(x, 10, MW - 10)) - 200,
 
 Object.assign(ESP, {
   calico(c) {
-    const dir = c.dir || 1, x = clamp(c.x - dir * 600, -120, MW + 120);
-    J.obj.push({ tipo: 'calico', control: true, cuc: c, dir, x, y: alturaCalico(c.x), vx: dir * CALICO_V, soltados: 0, t: 0, activo: true, camara: true });
+    // entra por un borde del mapa y lo cruza entero hasta el otro
+    const dir = c.dir || 1, x = dir > 0 ? -120 : MW + 120;
+    J.obj.push({ tipo: 'calico', control: true, cuc: c, dir, x, y: alturaCalico(x), vx: dir * CALICO_V, soltados: 0, t: 0, activo: true, camara: true });
     rotulo('¡CALICO ELECTRÓNICO AL RESCATE!', c.x, c.y - ALTO_CUC - 30, { tam: 1.5, col: '#ffe070', vida: 90 });
     tono(500, 1200, 0.35, 'square', 0.05);
     return 'carro';   // se pilota en la fase de control, como el dron
@@ -36,7 +37,7 @@ Object.assign(OBJETOS, {
       if (o.t % 5 === 0) particula({ tipo: 'humo', x: o.x - o.dir * 40, y: o.y + rnd(-4, 4), vx: -o.dir * 0.5, vy: rnd(-0.2, 0.2), r: rnd(2, 3.5), vida: 30, col: 'rgba(255,255,255,.7)' });
       if (o.t % 9 === 0) tono(140, 150, 0.06, 'sawtooth', 0.015);
       // disparar: suelta un niño (el último, más tarde no)
-      if (o.soltados < CALICO_NINOS && Entrada.pulsa('fuego') && o.t > 8) {
+      if (o.soltados < CALICO_NINOS && Entrada.pulsa('fuego') && o.t > 8 && o.x > 20 && o.x < MW - 20) {
         o.soltados++;
         J.obj.push({ tipo: 'nino', n: o.soltados, eq: o.cuc.eq, x: o.x, y: o.y + 22, vx: o.vx * 0.45, vy: 0.5, r: NINO_R, dir: o.dir, fase: 'cae', t: 0, activo: true, camara: true, control: true });
         rotulo(['¡AHÍ VA UNO!', '¡OTRO!', '¡Y EL ÚLTIMO!'][o.soltados - 1], o.x, o.y - 40, { tam: 1.3, col: '#ffe070', vida: 50 });
