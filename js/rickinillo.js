@@ -32,6 +32,7 @@ Object.assign(OBJETOS, {
     paso(o) {
       o.t++;
       const quedan = RICK_TIEMPO - o.t, manda = !o.fin;
+      o.anda = false;
       if (manda) {
         const d = Entrada.tiene('izq') ? -1 : Entrada.tiene('der') ? 1 : 0;
         if (d) o.dir = d;
@@ -47,12 +48,12 @@ Object.assign(OBJETOS, {
           else {
             // sube; si la pared se le echa encima (un saliente), se aparta un poco y sigue; si es un techo de verdad, se queda
             const sube = [0, 1, 2, 3].map(k => o.x - o.dir * k).find(x => !Terreno.chocaCirculo(x, o.y - 2.2, o.r));
-            if (sube !== undefined) { o.x = sube; o.y -= 2.2; o.paso = (o.paso || 0) + 1; if (o.paso % 10 === 0) tono(340, 300, 0.03, 'square', 0.02); }
+            if (sube !== undefined) { o.x = sube; o.y -= 2.2; o.anda = true; o.paso = (o.paso || 0) + 1; if (o.paso % 10 === 0) tono(340, 300, 0.03, 'square', 0.02); }
           }
         } else if (o.suelo) {
           o.doble = false;
           if (d) {
-            if (andaObjeto(o, 2.4)) { o.paso = (o.paso || 0) + 1; if (o.paso % 12 === 0) tono(260, 200, 0.04, 'square', 0.02); }
+            if (andaObjeto(o, 2.4)) { o.anda = true; o.paso = (o.paso || 0) + 1; if (o.paso % 12 === 0) tono(260, 200, 0.04, 'square', 0.02); }
             else { o.trepa = true; o.suelo = false; o.vx = o.vy = 0; }   // una pared: a trepar
           }
           if (salta) { o.suelo = false; o.vy = -10.5; o.vx = o.dir * 3.2; tono(300, 800, 0.14, 'square', 0.05); rotulo('¡HIIIIA!', o.x, o.y - RICK_ALTO - 10, { col: '#8be04e', vida: 30 }); }
@@ -76,11 +77,14 @@ Object.assign(OBJETOS, {
       }
     },
     dibuja(o) {
-      const bote = o.suelo && !o.fin ? Math.abs(Math.sin((o.paso || 0) / 5)) * 2 : 0;
-      enMundo(o.x, o.y + o.r - bote, () => {
+      // el fotograma (Gemini): disparando, en el aire, andando o trepando (los cuatro pasos) o quieto
+      const quieto = !o.anda && (o.suelo || o.trepa);
+      const foto = o.fin ? 'ricksalto' : o.rayo ? 'rickdispara' : !o.suelo && !o.trepa ? 'ricksalto' : quieto ? 'ricktraje' : 'rickanda' + (1 + Math.floor((o.paso || 0) / 6) % 4);
+      enMundo(o.x, o.y + o.r, () => {
         if (o.dir < 0) g.scale(-1, 1);
         if (o.fin) g.rotate(Math.sin(o.fin / 2) * 0.3);
-        if (!pintaImg('ricktraje', RICK_ALTO, true) && !pintaImg('rickinillo', RICK_ALTO, true)) {   // con la armadura de rata (Gemini); si no, el icono
+        if (o.trepa) g.rotate(-0.15);   // inclinado hacia la pared
+        if (!pintaImg(foto, RICK_ALTO, true) && !pintaImg('ricktraje', RICK_ALTO, true) && !pintaImg('rickinillo', RICK_ALTO, true)) {   // si aún no ha cargado, el que haya
           elipse(0, -RICK_ALTO / 2, 9, RICK_ALTO / 2, '#1a2a10'); elipse(0, -RICK_ALTO / 2, 8, RICK_ALTO / 2 - 1, '#5cae2e');
           RR(-6, -RICK_ALTO + 4, 12, 4, '#b8d8e8'); RR(-4, -RICK_ALTO * 0.72, 3, 3, '#fff'); RR(2, -RICK_ALTO * 0.72, 3, 3, '#fff');
         }
