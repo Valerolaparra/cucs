@@ -5,7 +5,7 @@
 //  va dando bandazos sola. Al disparar, el tomate sale hacia lo que haya en el centro de la pantalla y
 //  revienta como un masclet. Son 10 tomates.
 // =====================================================================
-const TOMATES_N = 10, TOMATINA_TIEMPO = 12.5 * 60, TOMATE_VUELO = 20, TOMATE_R = 74, TOMATE_DAÑO = 75,
+const TOMATES_N = 10, TOMATINA_TIEMPO = 15 * 60, TOMATE_VUELO = 20, TOMATE_R = 74, TOMATE_DAÑO = 75,
   TOMATINA_MUEVE = 0.9, TOMATINA_BANDAZO = 0.35, TOMATINA_VMAX = 9, TOMATE_MANO = 0.26, TOMATINA_ZOOM = 1.5, TOMATE_MIRA_ESPERA = 50;
 {
   const a = { id: 'tomatina', nombre: 'LA TOMATINA', tipo: 'usa', municion: 0, super: true, desc: 'TIENES 10 TOMATES EN LA MANO. MUEVE LA PANTALLA CON LAS FLECHAS (ELLA TAMBIÉN SE MUEVE SOLA) Y DISPARA: EL TOMATE VA AL CENTRO DE LA PANTALLA Y REVIENTA COMO UN MASCLET.' };
