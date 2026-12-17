@@ -6,7 +6,7 @@
 // =====================================================================
 const RICK_TIEMPO = 10 * 60, RICK_RAYOS = 3, RICK_DAÑO = 30, RICK_ALCANCE = 650, RICK_R = 9, RICK_ALTO = 80, RICK_RAYO_R = 20;
 {
-  const a = { id: 'rickinillo', nombre: 'RICKINILLO', tipo: 'usa', municion: 1, desc: 'SALE RICK HECHO UN PEPINILLO Y LO MANEJAS 10 SEGUNDOS: ANDA, SALTA Y DISPARA HASTA 3 RAYOS LÁSER. CADA RAYO QUITA 30.' };
+  const a = { id: 'rickinillo', nombre: 'RICKINILLO', tipo: 'usa', municion: 1, desc: 'SALE RICK HECHO UN PEPINILLO Y LO MANEJAS 10 SEGUNDOS: CORRE, SALTA MUCHO (Y OTRA VEZ EN EL AIRE), TREPA POR LAS PAREDES Y DISPARA HASTA 3 RAYOS LÁSER. CADA RAYO QUITA 30.' };
   ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG.rickinillo = { t: 30 };
 }
 const RICK_FRASES = ['¡SOY RICKINILLO!', '¡WUBBA LUBBA DUB DUB!', '¡PEPINILLO, MORTY!', '¡NADIE SE COME A RICKINILLO!'];
@@ -37,14 +37,35 @@ Object.assign(OBJETOS, {
         if (d) o.dir = d;
         if (Entrada.tiene('arr')) o.ang = Math.min(1.4, o.ang + 0.03);
         if (Entrada.tiene('aba')) o.ang = Math.max(-1.2, o.ang - 0.03);
-        if (o.suelo) {
-          if (d && andaObjeto(o, 1.7)) { o.paso = (o.paso || 0) + 1; if (o.paso % 14 === 0) tono(260, 200, 0.04, 'square', 0.02); }
-          if (Entrada.pulsa('salto')) { o.suelo = false; o.vy = -6.5; o.vx = o.dir * 2.2; tono(300, 700, 0.12, 'square', 0.04); }
+        const salta = Entrada.pulsa('salto');
+        if (o.trepa) {
+          // pegado a la pared: hacia ella sube, si la suelta cae, y saltando se impulsa hacia el otro lado
+          const pared = Terreno.chocaCirculo(o.x + o.dir * 3, o.y, o.r);
+          if (salta) { o.trepa = false; o.dir = -o.dir; o.vx = o.dir * 4; o.vy = -9; o.doble = false; tono(400, 900, 0.12, 'square', 0.04); }
+          else if (d !== o.dir) { o.trepa = false; o.suelo = false; o.vx = 0; o.vy = 0; }
+          else if (!pared) { o.trepa = false; o.suelo = false; o.x += o.dir * 5; o.vx = o.dir * 1.5; o.vy = -2; }   // arriba del todo: se sube al borde
+          else {
+            // sube; si la pared se le echa encima (un saliente), se aparta un poco y sigue; si es un techo de verdad, se queda
+            const sube = [0, 1, 2, 3].map(k => o.x - o.dir * k).find(x => !Terreno.chocaCirculo(x, o.y - 2.2, o.r));
+            if (sube !== undefined) { o.x = sube; o.y -= 2.2; o.paso = (o.paso || 0) + 1; if (o.paso % 10 === 0) tono(340, 300, 0.03, 'square', 0.02); }
+          }
+        } else if (o.suelo) {
+          o.doble = false;
+          if (d) {
+            if (andaObjeto(o, 2.4)) { o.paso = (o.paso || 0) + 1; if (o.paso % 12 === 0) tono(260, 200, 0.04, 'square', 0.02); }
+            else { o.trepa = true; o.suelo = false; o.vx = o.vy = 0; }   // una pared: a trepar
+          }
+          if (salta) { o.suelo = false; o.vy = -10.5; o.vx = o.dir * 3.2; tono(300, 800, 0.14, 'square', 0.05); rotulo('¡HIIIIA!', o.x, o.y - RICK_ALTO - 10, { col: '#8be04e', vida: 30 }); }
+        } else {
+          // en el aire se le puede dirigir, saltar otra vez y agarrarse a una pared
+          if (d) o.vx = clamp(o.vx + d * 0.25, -4, 4);
+          if (salta && !o.doble) { o.doble = true; o.vy = -8.5; o.vx = (d || o.dir) * 3; tono(500, 1000, 0.12, 'square', 0.04); for (let k = 0; k < 6; k++) particula({ tipo: 'humo', x: o.x + rnd(-6, 6), y: o.y + o.r, vx: rnd(-1, 1), vy: rnd(0.2, 1), r: rnd(2, 3), vida: 20, col: 'rgba(255,255,255,.7)' }); }
+          if (d && Terreno.chocaCirculo(o.x + d * 3, o.y, o.r)) { o.trepa = true; o.vx = o.vy = 0; }
         }
         if (Entrada.pulsa('fuego') && o.rayos > 0 && o.t > 10) rickDispara(o);
         if (quedan <= 0 || (o.rayos <= 0 && !o.rayo)) rickAcaba(o);
       }
-      if (!o.suelo) fisicaObjeto(o, 0.1, 0.5);
+      if (!o.suelo && !o.trepa) fisicaObjeto(o, 0.1, 0.5);
       o.x = clamp(o.x, 10, MW - 10);
       if (o.rayo && ++o.rayo.t > 16) o.rayo = null;
       if (o.y > AGUA_Y) { chapuzon(o.x, 12); rotulo('¡GLUB! ¡PEPINILLO EN VINAGRE!', o.x, AGUA_Y - 40, { col: '#8be04e', vida: 70 }); o.muerto = true; o.control = false; return; }
