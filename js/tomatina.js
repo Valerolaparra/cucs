@@ -6,7 +6,7 @@
 //  revienta como un masclet. Son 10 tomates.
 // =====================================================================
 const TOMATES_N = 10, TOMATINA_TIEMPO = 25 * 60, TOMATE_VUELO = 20, TOMATE_R = 74, TOMATE_DAÑO = 75,
-  TOMATINA_MUEVE = 0.9, TOMATINA_BANDAZO = 0.35, TOMATINA_VMAX = 9, TOMATE_MANO = 0.26;
+  TOMATINA_MUEVE = 0.9, TOMATINA_BANDAZO = 0.35, TOMATINA_VMAX = 9, TOMATE_MANO = 0.26, TOMATINA_ZOOM = 1.5;
 {
   const a = { id: 'tomatina', nombre: 'LA TOMATINA', tipo: 'usa', municion: 0, super: true, desc: 'TIENES 10 TOMATES EN LA MANO. MUEVE LA PANTALLA CON LAS FLECHAS (ELLA TAMBIÉN SE MUEVE SOLA) Y DISPARA: EL TOMATE VA AL CENTRO DE LA PANTALLA Y REVIENTA COMO UN MASCLET.' };
   ARMAS.push(a); ARMA[a.id] = a; SPEC_IMG.tomatina = { t: 30 };
@@ -14,6 +14,8 @@ const TOMATES_N = 10, TOMATINA_TIEMPO = 25 * 60, TOMATE_VUELO = 20, TOMATE_R = 7
 
 Object.assign(ESP, {
   tomatina(c) {
+    // la cámara se acerca: si se viera el mapa entero no tendría hacia dónde moverse
+    J.cam.z = Math.max(J.cam.z, TOMATINA_ZOOM); J.manual = 0;
     J.obj.push({ tipo: 'tomatina', control: true, camara: true, activo: true, x: J.cam.x, y: J.cam.y, vx: 0, vy: 0, quedan: TOMATES_N, espera: 0, t: 0 });
     rotulo('¡LA TOMATINA!', c.x, c.y - ALTO_CUC - 30, { tam: 2, col: '#ff3a2a', vida: 90 });
     SONIDO.especial();
@@ -39,16 +41,17 @@ Object.assign(OBJETOS, {
       const empuje = TOMATINA_MUEVE / Math.sqrt(J.cam.z);
       if (Entrada.tiene('izq')) o.vx -= empuje; if (Entrada.tiene('der')) o.vx += empuje;
       if (Entrada.tiene('arr')) o.vy -= empuje; if (Entrada.tiene('aba')) o.vy += empuje;
-      if (o.t % 40 === 0) { o.ax = rnd(-1, 1); o.ay = rnd(-1, 1); }   // cada poco cambia hacia dónde tira
+      if (o.t % 40 === 1) { o.ax = rnd(-1, 1); o.ay = rnd(-1, 1); }   // cada poco cambia hacia dónde tira
       o.vx += (o.ax || 0) * TOMATINA_BANDAZO + rnd(-0.25, 0.25); o.vy += (o.ay || 0) * TOMATINA_BANDAZO * 0.7 + rnd(-0.2, 0.2);
       o.vx = clamp(o.vx * 0.9, -TOMATINA_VMAX, TOMATINA_VMAX); o.vy = clamp(o.vy * 0.9, -TOMATINA_VMAX, TOMATINA_VMAX);
       o.x = clamp(o.x + o.vx, 0, MW); o.y = clamp(o.y + o.vy, 0, AGUA_Y);
       o.hx = o.x; o.hy = o.y + 40;   // que la cámara se centre justo aquí
+      J.manual = 0;   // la cámara sigue a la mira aunque se haya movido a mano
       if (o.espera > 0) o.espera--;
-      // disparar: el tomate va hacia lo que hay en el centro de la pantalla
+      // disparar: el tomate va hacia donde está la mira
       if (Entrada.pulsa('fuego') && o.espera === 0 && o.quedan > 0 && o.t > 15) {
         o.quedan--; o.espera = TOMATE_VUELO + 8;
-        J.obj.push({ tipo: 'tomatazo', tx: J.cam.x, ty: J.cam.y, t: 0, rot: rnd(-0.5, 0.5), activo: true });
+        J.obj.push({ tipo: 'tomatazo', tx: o.x, ty: o.y, t: 0, rot: rnd(-0.5, 0.5), activo: true });
         tono(500, 200, 0.15, 'triangle', 0.06); chasquido(0.08, 0.15, 600);
       }
       if (o.quedan === 0 || o.t > TOMATINA_TIEMPO) { o.acabada = true; o.camara = false; }
@@ -56,15 +59,15 @@ Object.assign(OBJETOS, {
     dibuja() {},   // se pinta encima de todo, después del marcador (ver abajo)
     encima(o) {
       if (o.acabada) return;
-      const cx = PW / 2, cy = PH / 2, r = 16 * U;
-      // la mira en el centro de la pantalla
+      // la mira va donde apunta (la cámara la sigue, así que casi siempre está en el centro)
+      const [cx, cy] = aPantalla(o.x, o.y), r = 16 * U;
       const mira = () => { g.beginPath(); g.arc(cx, cy, r, 0, 7); g.moveTo(cx - r * 1.6, cy); g.lineTo(cx - r * 0.5, cy); g.moveTo(cx + r * 0.5, cy); g.lineTo(cx + r * 1.6, cy); g.moveTo(cx, cy - r * 1.6); g.lineTo(cx, cy - r * 0.5); g.moveTo(cx, cy + r * 0.5); g.lineTo(cx, cy + r * 1.6); g.stroke(); };
       g.strokeStyle = 'rgba(20,12,24,.7)'; g.lineWidth = 2 * U; mira();
       g.strokeStyle = '#ff3a2a'; g.lineWidth = U; mira();
       // el tomate en la mano, abajo: al tirarlo baja y vuelve a subir el siguiente
       if (o.quedan > 0) {
         const tam = PH * TOMATE_MANO, baja = o.espera / (TOMATE_VUELO + 8);
-        pintaTomate(cx, PH - tam * 0.55 + baja * tam + Math.sin(o.t / 9) * 3 * U, tam, Math.sin(o.t / 23) * 0.08);
+        pintaTomate(PW / 2, PH - tam * 0.55 + baja * tam + Math.sin(o.t / 9) * 3 * U, tam, Math.sin(o.t / 23) * 0.08);
       }
       txt('TOMATES: ' + o.quedan, PW - 14 * U, PH - 76 * U, { tam: 1.5, col: '#ff6a50', alinea: 'der', sombra: true });
       txt(String(Math.max(0, Math.ceil((TOMATINA_TIEMPO - o.t) / 60))), PW - 14 * U, PH - 58 * U, { tam: 1.5, col: '#ffffff', alinea: 'der', sombra: true });
