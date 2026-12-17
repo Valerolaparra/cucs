@@ -928,41 +928,45 @@ function todoQuieto() {
 //  Opciones de la pausa: volumen general, efectos, música y frases; seguir o salir al menú
 // ---------------------------------------------------------------------
 const OPCIONES_PAUSA = ['SONIDO', 'EFECTOS', 'MÚSICA', 'FRASES', 'SEGUIR', 'SALIR AL MENÚ'];
+// las cuatro primeras filas (sonido, efectos, música y frases) son iguales en la pausa y en el menú de sonido
+function cambiaOpcionSonido(f, d) {
+  if (f === 0) VOLUMEN.general = clamp(VOLUMEN.general + d, 0, 10);
+  if (f === 1) VOLUMEN.efectos = clamp(VOLUMEN.efectos + d, 0, 10);
+  if (f === 2) {   // por debajo de 1 la música se apaga (como con la tecla M)
+    if (!Musica.activa) { if (d > 0) { Musica.alterna(); VOLUMEN.musica = 1; } }
+    else if (VOLUMEN.musica + d < 1) Musica.alterna();
+    else VOLUMEN.musica = clamp(VOLUMEN.musica + d, 1, 10);
+  }
+  if (f === 3) { J.frases = !J.frases; try { localStorage.setItem('cucs_frases', J.frases ? 'si' : 'no'); } catch (e) {} if (!J.frases) { J.cita = null; for (const a of Object.values(VOCES_CITAS)) if (a) a.pause(); } }
+  guardaVolumen(); SONIDO.menu();
+}
+function dibujaFilaSonido(i, y, sel) {
+  const x0 = PW * 0.3, x1 = PW * 0.7;
+  txt(OPCIONES_PAUSA[i], x0, y, { tam: 1.2, col: sel ? '#ffffff' : '#9a9aba' });
+  if (i === 3 || (i === 2 && !Musica.activa)) { txt(`◀ ${i === 3 && J.frases ? 'SÍ' : 'NO'} ▶`, x1, y, { tam: 1.2, col: sel ? '#ffe066' : '#c8c8e0', alinea: 'der' }); return; }
+  const v = i === 0 ? VOLUMEN.general : i === 1 ? VOLUMEN.efectos : VOLUMEN.musica;
+  // diez rayitas, encendidas hasta el volumen
+  const w = 5 * U, hueco = 2 * U, xa = x1 - 10 * (w + hueco);
+  for (let k = 0; k < 10; k++) { g.fillStyle = k < v ? (sel ? '#ffe066' : '#c8c8e0') : 'rgba(255,255,255,.15)'; g.fillRect(xa + k * (w + hueco), y + 7 * U - (3 + k * 0.6) * U, w, (3 + k * 0.6) * U); }
+}
 function pasoOpcionesPausa() {
   const n = OPCIONES_PAUSA.length;
   J.filaPausa = J.filaPausa ?? 4;
   if (Entrada.pulsa('arr')) { J.filaPausa = (J.filaPausa + n - 1) % n; SONIDO.menu(); }
   if (Entrada.pulsa('aba')) { J.filaPausa = (J.filaPausa + 1) % n; SONIDO.menu(); }
   const d = Entrada.pulsa('izq') ? -1 : Entrada.pulsa('der') ? 1 : 0, f = J.filaPausa;
-  if (d) {
-    if (f === 0) VOLUMEN.general = clamp(VOLUMEN.general + d, 0, 10);
-    if (f === 1) VOLUMEN.efectos = clamp(VOLUMEN.efectos + d, 0, 10);
-    if (f === 2) {   // por debajo de 1 la música se apaga (como con la tecla M)
-      if (!Musica.activa) { if (d > 0) { Musica.alterna(); VOLUMEN.musica = 1; } }
-      else if (VOLUMEN.musica + d < 1) Musica.alterna();
-      else VOLUMEN.musica = clamp(VOLUMEN.musica + d, 1, 10);
-    }
-    if (f === 3) { J.frases = !J.frases; try { localStorage.setItem('cucs_frases', J.frases ? 'si' : 'no'); } catch (e) {} if (!J.frases) { J.cita = null; for (const a of Object.values(VOCES_CITAS)) if (a) a.pause(); } }
-    if (f < 4) { guardaVolumen(); SONIDO.menu(); }
-  }
+  if (d && f < 4) cambiaOpcionSonido(f, d);
   if (Entrada.pulsa('fuego') || Entrada.pulsa('aceptar')) {
     if (f === 5) J.confirmar = true;
     else if (f === 4 || Entrada.control !== 'tactil') { J.pausa = false; J.filaPausa = 4; }
   }
 }
 function dibujaOpcionesPausa() {
-  const x0 = PW * 0.3, x1 = PW * 0.7;
   OPCIONES_PAUSA.forEach((nombre, i) => {
     const y = PH * 0.2 + i * PH * 0.08 + (i >= 4 ? PH * 0.03 : 0), sel = (J.filaPausa ?? 4) === i;
     if (sel) { g.fillStyle = 'rgba(255,210,63,.15)'; g.fillRect(PW * 0.27, y - 5 * U, PW * 0.46, 18 * U); }
     if (i >= 4) { txt(nombre, PW / 2, y, { tam: 1.4, col: sel ? '#ffe066' : '#c8c8e0', alinea: 'centro' }); return; }
-    txt(nombre, x0, y, { tam: 1.2, col: sel ? '#ffffff' : '#9a9aba' });
-    if (i === 3) { txt(`◀ ${J.frases ? 'SÍ' : 'NO'} ▶`, x1, y, { tam: 1.2, col: sel ? '#ffe066' : '#c8c8e0', alinea: 'der' }); return; }
-    const v = i === 0 ? VOLUMEN.general : i === 1 ? VOLUMEN.efectos : Musica.activa ? VOLUMEN.musica : 0;
-    if (i === 2 && !Musica.activa) { txt('◀ NO ▶', x1, y, { tam: 1.2, col: sel ? '#ffe066' : '#c8c8e0', alinea: 'der' }); return; }
-    // diez rayitas, encendidas hasta el volumen
-    const w = 5 * U, hueco = 2 * U, xa = x1 - 10 * (w + hueco);
-    for (let k = 0; k < 10; k++) { g.fillStyle = k < v ? (sel ? '#ffe066' : '#c8c8e0') : 'rgba(255,255,255,.15)'; g.fillRect(xa + k * (w + hueco), y + 7 * U - (3 + k * 0.6) * U, w, (3 + k * 0.6) * U); }
+    dibujaFilaSonido(i, y, sel);
   });
   const ayuda = { teclado: 'ARRIBA Y ABAJO ELEGIR · IZQUIERDA Y DERECHA CAMBIAR · ESPACIO SEGUIR', mando: 'CRUCETA ELEGIR Y CAMBIAR · A SEGUIR · B SALIR', tactil: 'FLECHAS ELEGIR Y CAMBIAR · DISPARA SOBRE SEGUIR' }[Entrada.control];
   txt(ayuda, PW / 2, PH * 0.73, { tam: 0.85, col: '#ffe066', alinea: 'centro' });
@@ -1865,7 +1869,7 @@ const ORDEN_MODOS = [0, MODO_A_HOSTIAS, MODO_SIMPLE, MODO_NORMAL, 1, 2, 3, 4, 5,
 const AYUDA_MODO = ['CADA TURNO APARECE UN ARMA NUEVA', 'VAN SALIENDO MÁS ARMAS POR RONDAS', 'TODAS LAS ARMAS Y CADA RONDA UNA SUPERDESTRUCTIVA', 'TODAS LAS ARMAS, INFINITAS', 'BOLA ATÓMICA Y UN ARMA A ELEGIR', 'UNAS POCAS ARMAS AL AZAR PARA TODA LA PARTIDA', 'CADA TURNO, 4 ARMAS AL AZAR Y BOLA ATÓMICA', 'POCAS ARMAS AL EMPEZAR · CAJAS SORPRESA', 'MÁS ARMAS · ESPECIALES EN LA RONDA 7', 'PUÑOS, PATADAS Y ARMAS DEL DRAC CADA 2 MIN'];
 const nombreEsc = i => i === ESCENARIOS.length ? 'AL AZAR' : ESCENARIOS[i].nombre;
 const equiposPartida = () => J.parejas ? 4 : J.mejorDeTres ? 2 : J.nEquipos;
-const FILA_JUGAR = 8;
+const FILA_JUGAR = 7;
 const limitesCfg = { nEquipos: [2, EQUIPOS.length], modo: [0, 1], modoJuego: [0, MODOS_JUEGO.length - 1], escenario: [0, ESCENARIOS.length] };
 function guardaConfig() {
   const cfg = { parejas: J.parejas, mejorDeTres: J.mejorDeTres };
@@ -2149,8 +2153,43 @@ cv.addEventListener('pointerup', e => {
   const x = (e.clientX - rect.left) / rect.width * PW, y = (e.clientY - rect.top) / rect.height * PH;
   if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) abreConfig();
 });
+function abreSonido() { J.pantalla = 'sonido'; J.filaSonido = 0; SONIDO.ok(); }
+cv.addEventListener('pointerup', e => {
+  if (e.button !== 0 || !e.isPrimary) return;
+  const rect = cv.getBoundingClientRect(), x = (e.clientX - rect.left) / rect.width * PW, y = (e.clientY - rect.top) / rect.height * PH;
+  const dentro = b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+  // en el menú de sonido: tocar una fila la elige; tocar a la izquierda o a la derecha de la fila baja o sube
+  if (J.pantalla === 'sonido') {
+    const i = [0, 1, 2, 3, 4].find(k => dentro({ x: PW * 0.2, y: ySonido(k) - 5 * U, w: PW * 0.6, h: 18 * U }));
+    if (i === undefined) return;
+    if (i === 4) { cierraSonido(); return; }
+    J.filaSonido = i; cambiaOpcionSonido(i, x < PW / 2 ? -1 : 1);
+  }
+});
 function pasoTitulo() {
   if (Entrada.pulsa('aceptar')) abreConfig();
+}
+// el menú de sonido, desde NUEVA PARTIDA: las mismas cuatro opciones que en la pausa y VOLVER
+function cierraSonido() { J.pantalla = 'config'; J.filaCfg = 6; SONIDO.menu(); }
+const ySonido = i => PH * 0.3 + i * PH * 0.1 + (i === 4 ? PH * 0.03 : 0);
+function pasoSonido() {
+  const n = 5;
+  if (Entrada.pulsa('arr')) { J.filaSonido = (J.filaSonido + n - 1) % n; SONIDO.menu(); }
+  if (Entrada.pulsa('aba')) { J.filaSonido = (J.filaSonido + 1) % n; SONIDO.menu(); }
+  const d = Entrada.pulsa('izq') ? -1 : Entrada.pulsa('der') ? 1 : 0;
+  if (d && J.filaSonido < 4) cambiaOpcionSonido(J.filaSonido, d);
+  if (Entrada.pulsa('volver') || ((Entrada.pulsa('aceptar') || Entrada.pulsa('fuego')) && J.filaSonido === 4)) cierraSonido();
+}
+function dibujaSonido() {
+  pintaFondoMenu('localito', 0.62);
+  txt('SONIDO', PW / 2, PH * 0.1, { tam: 3, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
+  for (let i = 0; i < 5; i++) {
+    const y = ySonido(i), sel = J.filaSonido === i;
+    if (sel) { g.fillStyle = 'rgba(255,210,63,.15)'; g.fillRect(PW * 0.27, y - 5 * U, PW * 0.46, 18 * U); }
+    if (i === 4) txt('VOLVER', PW / 2, y, { tam: 1.4, col: sel ? '#ffe066' : '#c8c8e0', alinea: 'centro' });
+    else dibujaFilaSonido(i, y, sel);
+  }
+  txt({ teclado: 'ARRIBA Y ABAJO ELEGIR · IZQUIERDA Y DERECHA CAMBIAR · ESC VOLVER', mando: 'CRUCETA ELEGIR Y CAMBIAR · B VOLVER', tactil: 'TOCA A LA IZQUIERDA PARA BAJAR Y A LA DERECHA PARA SUBIR' }[Entrada.control], PW / 2, PH - 16 * U, { col: '#a0a0c8', alinea: 'centro' });
 }
 function dibujaTitulo() {
   pintaFondoMenu('localito', 0.23);
@@ -2230,9 +2269,9 @@ function pasoConfig() {
     if (J.filaCfg === 3) J.escenario = (J.escenario + d + ESCENARIOS.length + 1) % (ESCENARIOS.length + 1);
     if (J.filaCfg === 4) J.mejorDeTres = !J.mejorDeTres;
     if (J.filaCfg === 5) { J.gusano = !J.gusano; try { localStorage.setItem('cucs_gusano', J.gusano ? '1' : ''); } catch (e) {} }
-    if (J.filaCfg === 6) Musica.alterna();
-    if (J.filaCfg === 7) { J.frases = !J.frases; try { localStorage.setItem('cucs_frases', J.frases ? 'si' : 'no'); } catch (e) {} }
   }
+  // SONIDO abre su menú (con aceptar o con las flechas de los lados)
+  if (J.filaCfg === 6 && (d || Entrada.pulsa('fuego') || Entrada.pulsa('aceptar'))) { abreSonido(); return; }
   if (J.filaCfg === 3 && Entrada.pulsa('armas')) J.escenario = ESCENARIOS.length;
   if (d || Entrada.pulsa('armas')) guardaConfig();
   if (Entrada.pulsa('volver') && !Entrada.pulsa('aceptar')) { J.pantalla = 'titulo'; SONIDO.menu(); return; }
@@ -2258,10 +2297,10 @@ function repartir() {
 function dibujaConfig() {
   pintaFondoMenu(J.escenario < ESCENARIOS.length ? ESCENARIOS[J.escenario].id : 'penyarronya', 0.62);
   txt('NUEVA PARTIDA', PW / 2, PH * 0.07, { tam: 3, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
-  const filas = [['EQUIPOS', J.parejas ? 'POR PAREJAS · 2 CONTRA 2' : `${equiposPartida()} EQUIPOS`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['SERIE', J.mejorDeTres ? 'AL MEJOR DE TRES' : 'ABIERTA'], ['CUERPOS', J.gusano ? 'GUSANOS' : 'PERSONAS'], ['MÚSICA', Musica.activa ? 'SÍ' : 'NO'], ['FRASES', J.frases ? 'SÍ' : 'NO'], ['', '¡A JUGAR!']];
+  const filas = [['EQUIPOS', J.parejas ? 'POR PAREJAS · 2 CONTRA 2' : `${equiposPartida()} EQUIPOS`], ['EQUIPOS HECHOS', OPC_MODO[J.modo]], ['MODO DE JUEGO', MODOS_JUEGO[J.modoJuego]], ['ESCENARIO', nombreEsc(J.escenario)], ['SERIE', J.mejorDeTres ? 'AL MEJOR DE TRES' : 'ABIERTA'], ['CUERPOS', J.gusano ? 'GUSANOS' : 'PERSONAS'], ['SONIDO', 'AJUSTAR'], ['', '¡A JUGAR!']];
   const ult = filas.length - 1;
   filas.forEach(([a, b], i) => {
-    // la partida arriba, los ajustes (cuerpos, música, frases) en un bloque aparte y ¡A JUGAR! abajo
+    // la partida arriba, los ajustes (cuerpos y sonido) en un bloque aparte y ¡A JUGAR! abajo
     const y = PH * 0.17 + i * PH * 0.066 + (i > 2 ? PH * 0.045 : 0) + (i > 4 ? PH * 0.035 : 0) + (i === ult ? PH * 0.035 : 0), sel = J.filaCfg === i;
     if (i === 5) { g.fillStyle = 'rgba(200,200,224,.25)'; g.fillRect(PW * 0.22, y - PH * 0.028, PW * 0.56, Math.max(1, U / 2)); }
     if (sel) { g.fillStyle = 'rgba(255,210,63,.15)'; g.fillRect(PW * 0.2, y - 5 * U, PW * 0.6, (i === ult ? 26 : 18) * U); }
@@ -2380,9 +2419,10 @@ function paso() {
   Entrada.actualiza();
   J.frames++;
   if (Entrada.pulsa('musica')) Musica.alterna();
-  if (['titulo', 'config', 'elegir', 'azar'].includes(J.pantalla)) Musica.toca('titulo');
+  if (['titulo', 'sonido', 'config', 'elegir', 'azar'].includes(J.pantalla)) Musica.toca('titulo');
   switch (J.pantalla) {
     case 'titulo': pasoTitulo(); break;
+    case 'sonido': pasoSonido(); break;
     case 'config': pasoConfig(); break;
     case 'azar': pasoAzar(); break;
     case 'elegir': pasoElegir(); break;
@@ -2396,6 +2436,7 @@ function dibuja() {
   g.imageSmoothingEnabled = false;
   switch (J.pantalla) {
     case 'titulo': dibujaTitulo(); break;
+    case 'sonido': dibujaSonido(); break;
     case 'config': dibujaConfig(); break;
     case 'azar': dibujaAzar(); break;
     case 'elegir': dibujaElegir(); break;
