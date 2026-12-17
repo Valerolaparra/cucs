@@ -1079,7 +1079,7 @@ function pasoPartida() {
       if (J.faseT === 45) {
         const m = J.muriendo;
         m.estado = 'muerto';
-        if (J.modoJuego !== MODO_A_HOSTIAS) explota(m.x, m.y - 20, 26, 12, { texto: pick(['¡ADIÓS!', '¡HASTA LUEGO!', '¡AGUR!', '¡ME VOY!']) });
+        if (J.modoJuego !== MODO_A_HOSTIAS) explota(m.x, m.y - 20, 35, 20, { texto: pick(['¡ADIÓS!', '¡HASTA LUEGO!', '¡AGUR!', '¡ME VOY!']) });
         if (!muestraCita(J.jugada?.final ? ['parsimonia', 'divinamente'] : ['divinamente', 'paco', 'parsimonia', 'tragame'], 2)) habla(m, pick(FRASES.muere), true);
         J.obj.push({ tipo: 'lapida', id: m.id, x: m.x, y: m.y - 20, vx: 0, vy: -2, r: 8, fisica: true, activo: true });
         SONIDO.ko();
