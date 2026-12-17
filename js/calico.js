@@ -121,7 +121,7 @@ Object.assign(OBJETOS, {
       enMundo(o.x, o.y + o.r + dy, () => {
         if (o.dir < 0) g.scale(-1, 1);
         g.rotate(ang);
-        if (!pintaFiera('nino', 34, true)) {
+        if (!pintaFiera('nino', 46, true)) {
           RR(-6, -20, 12, 12, '#1a0f1f'); RR(-5, -19, 10, 10, '#9be064'); RR(-5, -9, 10, 9, '#e83a3a');
         }
       });
