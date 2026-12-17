@@ -925,6 +925,50 @@ function todoQuieto() {
 }
 
 // ---------------------------------------------------------------------
+//  Opciones de la pausa: volumen general, efectos, música y frases; seguir o salir al menú
+// ---------------------------------------------------------------------
+const OPCIONES_PAUSA = ['SONIDO', 'EFECTOS', 'MÚSICA', 'FRASES', 'SEGUIR', 'SALIR AL MENÚ'];
+function pasoOpcionesPausa() {
+  const n = OPCIONES_PAUSA.length;
+  J.filaPausa = J.filaPausa ?? 4;
+  if (Entrada.pulsa('arr')) { J.filaPausa = (J.filaPausa + n - 1) % n; SONIDO.menu(); }
+  if (Entrada.pulsa('aba')) { J.filaPausa = (J.filaPausa + 1) % n; SONIDO.menu(); }
+  const d = Entrada.pulsa('izq') ? -1 : Entrada.pulsa('der') ? 1 : 0, f = J.filaPausa;
+  if (d) {
+    if (f === 0) VOLUMEN.general = clamp(VOLUMEN.general + d, 0, 10);
+    if (f === 1) VOLUMEN.efectos = clamp(VOLUMEN.efectos + d, 0, 10);
+    if (f === 2) {   // por debajo de 1 la música se apaga (como con la tecla M)
+      if (!Musica.activa) { if (d > 0) { Musica.alterna(); VOLUMEN.musica = 1; } }
+      else if (VOLUMEN.musica + d < 1) Musica.alterna();
+      else VOLUMEN.musica = clamp(VOLUMEN.musica + d, 1, 10);
+    }
+    if (f === 3) { J.frases = !J.frases; try { localStorage.setItem('cucs_frases', J.frases ? 'si' : 'no'); } catch (e) {} if (!J.frases) { J.cita = null; for (const a of Object.values(VOCES_CITAS)) if (a) a.pause(); } }
+    if (f < 4) { guardaVolumen(); SONIDO.menu(); }
+  }
+  if (Entrada.pulsa('fuego') || Entrada.pulsa('aceptar')) {
+    if (f === 5) J.confirmar = true;
+    else if (f === 4 || Entrada.control !== 'tactil') { J.pausa = false; J.filaPausa = 4; }
+  }
+}
+function dibujaOpcionesPausa() {
+  const x0 = PW * 0.3, x1 = PW * 0.7;
+  OPCIONES_PAUSA.forEach((nombre, i) => {
+    const y = PH * 0.2 + i * PH * 0.08 + (i >= 4 ? PH * 0.03 : 0), sel = (J.filaPausa ?? 4) === i;
+    if (sel) { g.fillStyle = 'rgba(255,210,63,.15)'; g.fillRect(PW * 0.27, y - 5 * U, PW * 0.46, 18 * U); }
+    if (i >= 4) { txt(nombre, PW / 2, y, { tam: 1.4, col: sel ? '#ffe066' : '#c8c8e0', alinea: 'centro' }); return; }
+    txt(nombre, x0, y, { tam: 1.2, col: sel ? '#ffffff' : '#9a9aba' });
+    if (i === 3) { txt(`◀ ${J.frases ? 'SÍ' : 'NO'} ▶`, x1, y, { tam: 1.2, col: sel ? '#ffe066' : '#c8c8e0', alinea: 'der' }); return; }
+    const v = i === 0 ? VOLUMEN.general : i === 1 ? VOLUMEN.efectos : Musica.activa ? VOLUMEN.musica : 0;
+    if (i === 2 && !Musica.activa) { txt('◀ NO ▶', x1, y, { tam: 1.2, col: sel ? '#ffe066' : '#c8c8e0', alinea: 'der' }); return; }
+    // diez rayitas, encendidas hasta el volumen
+    const w = 5 * U, hueco = 2 * U, xa = x1 - 10 * (w + hueco);
+    for (let k = 0; k < 10; k++) { g.fillStyle = k < v ? (sel ? '#ffe066' : '#c8c8e0') : 'rgba(255,255,255,.15)'; g.fillRect(xa + k * (w + hueco), y + 7 * U - (3 + k * 0.6) * U, w, (3 + k * 0.6) * U); }
+  });
+  const ayuda = { teclado: 'ARRIBA Y ABAJO ELEGIR · IZQUIERDA Y DERECHA CAMBIAR · ESPACIO SEGUIR', mando: 'CRUCETA ELEGIR Y CAMBIAR · A SEGUIR · B SALIR', tactil: 'FLECHAS ELEGIR Y CAMBIAR · DISPARA SOBRE SEGUIR' }[Entrada.control];
+  txt(ayuda, PW / 2, PH * 0.73, { tam: 0.85, col: '#ffe066', alinea: 'centro' });
+}
+
+// ---------------------------------------------------------------------
 //  Paso de la partida
 // ---------------------------------------------------------------------
 function pasoPartida() {
@@ -933,10 +977,11 @@ function pasoPartida() {
       if (Entrada.pulsa('fuego')) { Video.libera(); J.pantalla = 'titulo'; Musica.toca('titulo'); }
       else if (Entrada.pulsa('volver') || Entrada.pulsa('pausa') || Entrada.pulsa('salir')) J.confirmar = false;
     } else if (Entrada.pulsa('salir') || Entrada.pulsa('atras') || (Entrada.pulsa('volver') && !Entrada.pulsa('pausa'))) J.confirmar = true;
-    else if (Entrada.pulsa('aceptar') || Entrada.pulsa('pausa')) J.pausa = false;
+    else if (Entrada.pulsa('pausa')) J.pausa = false;
+    else pasoOpcionesPausa();
     return;
   }
-  if (Entrada.pulsa('pausa') && !J.menuArmas && !J.cursor) { J.pausa = true; SONIDO.menu(); return; }
+  if (Entrada.pulsa('pausa') && !J.menuArmas && !J.cursor) { J.pausa = true; J.filaPausa = 4; SONIDO.menu(); return; }
   if (RepeticionCercana.avanza()) return;
   if (J.fase === 'resumen') {
     J.faseT++;
@@ -1586,15 +1631,15 @@ function dibujaPartida() {
       txt({ teclado: 'ESPACIO SALIR · ESC CANCELAR', mando: 'A SALIR · B CANCELAR', tactil: 'DISPARA SALIR · SALTA CANCELAR' }[Entrada.control], PW / 2, PH * 0.55, { alinea: 'centro' });
       return;
     }
-    txt('PAUSA', PW / 2, PH / 2 - 30 * U, { tam: 4, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
-    const ayuda = { teclado: 'ESPACIO SEGUIR · X SALIR AL MENÚ', mando: 'A SEGUIR · B SALIR AL MENÚ', tactil: 'DISPARA SEGUIR · SALTA SALIR AL MENÚ' }[Entrada.control];
-    txt(ayuda, PW / 2, PH / 2 - 4 * U, { col: '#ffe066', alinea: 'centro' });
+    txt('PAUSA', PW / 2, PH * 0.07, { tam: 3, col: DEGRADADO.oro, alinea: 'centro', sombra: true });
+    dibujaOpcionesPausa();
     const lista = {
       teclado: ['FLECHAS: ANDAR Y APUNTAR', 'ESPACIO: DISPARAR (MANTENER = MÁS FUERZA)', 'ENTER: SALTAR · DOS VECES: SALTO ALTO', 'TAB: ARMAS', '+ Y -: ZOOM (TAMBIÉN LA RUEDA DEL RATÓN)', 'W A S D: MOVER LA CÁMARA', 'P: PAUSA · M: MÚSICA'],
       mando: ['CRUCETA O STICK: ANDAR Y APUNTAR', 'A: DISPARAR (MANTENER = MÁS FUERZA)', 'B: SALTAR · DOS VECES: SALTO ALTO', 'X: ARMAS', 'LB Y RB: ZOOM', 'STICK DERECHO: MOVER LA CÁMARA', 'START: PAUSA'],
       tactil: ['FLECHAS: ANDAR Y APUNTAR', 'DISPARA: MANTENER = MÁS FUERZA', 'SALTA · DOS VECES: SALTO ALTO', 'ARMAS: CAMBIAR DE ARMA', '+ Y -: ZOOM · TAMBIÉN PELLIZCANDO', 'ARRASTRA LA PANTALLA PARA MIRAR', ''],
     }[Entrada.control];
-    lista.forEach((l, i) => txt(l, PW / 2, PH / 2 + (12 + i * 11) * U, { col: '#c8c8e0', alinea: 'centro' }));
+    // los controles, en dos columnas debajo de las opciones
+    lista.filter(Boolean).forEach((l, i) => txt(l, i < 4 ? PW * 0.28 : PW * 0.72, PH * 0.8 + (i % 4) * 8 * U, { tam: 0.75, col: '#9a9aba', alinea: 'centro' }));
   }
 }
 // Pantallazo azul, alarma y perreo: el tiempo corre en la lógica y aquí solo se dibuja

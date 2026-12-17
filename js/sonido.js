@@ -16,8 +16,37 @@ function iniciaAudio() {
     salidaFx = AC.createGain(); salidaFx.gain.value = 0.9; salidaFx.connect(AC.destination);
     salidaMusica = AC.createGain(); salidaMusica.gain.value = 0.32; salidaMusica.connect(AC.destination);
     Musica.siguiente = AC.currentTime + 0.05;
+    aplicaVolumen();
   } catch (e) { AC = null; }
 }
+
+// ---------------------------------------------------------------------
+//  Volúmenes (de 0 a 10): se ajustan en la pausa y se guardan. GENERAL afecta a todo; EFECTOS a los
+//  ruidos del juego; MÚSICA a la música sintetizada y a las canciones en mp3. Las voces de las frases
+//  van con el general.
+// ---------------------------------------------------------------------
+const VOLUMEN = Object.assign({ general: 10, efectos: 10, musica: 10 }, (() => { try { return JSON.parse(localStorage.getItem('cucs_volumen') || '{}'); } catch { return {}; } })());
+const AUDIOS = [];   // todos los mp3 que se crean, para poder bajarles el volumen
+{
+  const Orig = window.Audio;
+  window.Audio = function (src) {
+    const a = new Orig(src); AUDIOS.push(a);
+    queueMicrotask(() => ajustaAudio(a));   // después de que quien lo crea le ponga su volumen
+    return a;
+  };
+  window.Audio.prototype = Orig.prototype;
+}
+function ajustaAudio(a) {
+  if (a.volBase === undefined) a.volBase = a.volume;
+  const voz = String(a.src).includes('/citas/');
+  try { a.volume = Math.min(1, a.volBase * VOLUMEN.general / 10 * (voz ? 1 : VOLUMEN.musica / 10)); } catch (e) {}
+}
+function aplicaVolumen() {
+  if (salidaFx) salidaFx.gain.value = 0.9 * VOLUMEN.general / 10 * VOLUMEN.efectos / 10;
+  if (salidaMusica) salidaMusica.gain.value = 0.32 * VOLUMEN.general / 10 * VOLUMEN.musica / 10;
+  AUDIOS.forEach(ajustaAudio);
+}
+function guardaVolumen() { try { localStorage.setItem('cucs_volumen', JSON.stringify(VOLUMEN)); } catch (e) {} aplicaVolumen(); }
 
 function tono(f0, f1, dur, tipo = 'square', vol = 0.15, t = null, destino = null) {
   if (!AC) return;
