@@ -191,7 +191,7 @@ function dibujaCuc(c) {
   if (c.chafado > J.t) { const k = Math.min(1, (c.chafado - J.t) / 20); g.scale(1 + 0.4 * k, 1 - 0.7 * k); }
   g.scale(c.dir * z, z);
   if (J.gusano) { dibujaGusano(c, img, d, pose); g.restore(); return; }
-  if (c.estado === 'vuela' && !c.kaito) { g.save(); if (d.ia && d.ia.includes('vuela0')) { g.translate(-48, -118); g.rotate(0.5); } else g.translate(-60, -150);   // con la postura nueva (tumbado hacia delante), a la espalda
+  if (c.estado === 'vuela' && !c.kaito) { g.save(); if (d.mochila && d.ia?.includes('vuela0')) { g.translate(d.mochila[0] - OX, d.mochila[1] - OY); g.rotate(d.mochila[2]); } else g.translate(-60, -150);   // postura nueva: pegado a la espalda (herramientas/posturas_ia_cucs.py)
   g.scale(1 / S, 1 / S); dibujoArma('extintor'); g.restore(); }
   celda(img, d, pose);
   if (c.estado === 'cava' && !c.cavaDir) { g.save(); g.scale(1 / S, 1 / S); g.translate(13 + Math.sin(J.t * 2.3) * 0.8, -ALTO_CUC * 0.36 + (J.t % 3) * 1.2); pintaImg('martillo', 44); g.restore(); }
@@ -319,10 +319,14 @@ function dibujaOjoMorado(h) {
   g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
   g.restore();
 }
+// a∘b de dos transformaciones de canvas [a, b, c, d, e, f]
+const componAfin = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3],
+  A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
 function dibujaHeridas(c, d, pose) {
-  if (d.ia && d.ia.includes(pose)) return;   // postura redibujada con IA: las heridas no cuadrarían
   const n = nivelHeridas(c), [H, im] = datosHeridas(c);
-  const t = H?.poses[pose];
+  // postura redibujada con IA: la cabeza es la de quieto0 movida con 'T' (sin escayola, el brazo no cuadraría)
+  const T = d.heridas?.[pose]?.T;
+  const t = !d.ia?.includes(pose) ? H?.poses[pose] : T && H?.poses.quieto0?.c ? { c: componAfin(T, H.poses.quieto0.c) } : null;
   if (n && H) {
     if (t && t.c && H.calcas['cab' + n]) calca(im, H.calcas['cab' + n], t.c);
     if (n === 2 && t && t.y && H.calcas.yeso) calca(im, H.calcas.yeso, t.y);
@@ -1260,8 +1264,16 @@ function tras(c, r) {
   if (r === 'carro') { J.fase = 'control'; return; }
   J.fase = 'retirada'; J.reloj = TIEMPO_RETIRADA; J.faseT = 0;
 }
+// por dónde sale la espuma: la boca del extintor (abajo del todo) si lo lleva a la espalda con la postura nueva
+function boquilla(c) {
+  const d = SPR.personajes[c.id];
+  if (!(d?.mochila && d.ia?.includes('vuela0'))) return [c.x - c.dir * 10, c.y - 30];
+  const [mx, my, a] = d.mochila, h = 44;
+  return [c.x + (mx - OX - Math.sin(a) * h) * S * c.dir, c.y + (my - OY + Math.cos(a) * h) * S];
+}
 function espuma(c, dx, dy) {
-  particula({ tipo: 'humo', x: c.x - c.dir * 10 + dx * 6, y: c.y - 30 + dy * 10, vx: dx * 2 + rnd(-0.5, 0.5), vy: dy * 3 + rnd(-0.3, 0.3), r: 3, vida: 30, col: '#f4f8ff' });
+  const [bx, by] = boquilla(c);
+  particula({ tipo: 'humo', x: bx + dx * 6, y: by + dy * 10, vx: dx * 2 + rnd(-0.5, 0.5), vy: dy * 3 + rnd(-0.3, 0.3), r: 3, vida: 30, col: '#f4f8ff' });
   if (J.t % 5 === 0) chasquido(0.08, 0.08, 3000, null, null, 'bandpass');
 }
 function titulo(texto, col, tam = 5, vida = 110) { J.titulo = { texto, col, tam, vida, t: 0 }; }
